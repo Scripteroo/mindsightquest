@@ -1,9 +1,3 @@
-# MindSightQuest — Claude Code master prompt
-
-Copy the prompt below into Claude Code from the root of the MindSightQuest repository. The current decisions in this prompt replace older drafts that placed Shapes and Zener together under Mindsight or started Colors with four choices.
-
----
-
 ## Prompt
 
 You are the lead product engineer implementing **MindSightQuest**, a mobile-first progressive web app for solo perception practice and self-experimentation. Work in the current repository. Start by inspecting its files, framework, scripts, tests, current git status, and existing design. Preserve useful existing work and adapt it. Do not replace the project wholesale or discard uncommitted user changes. If the repository is empty, choose a small, well-supported web stack that fits a static, offline-capable PWA. Do not add a backend, account system, paid API, or external service unless the owner explicitly requests one.
@@ -60,7 +54,7 @@ Use neutral terms such as **matches**, **hit rate**, and **chance baseline**. Do
 - Planned trials, answered trials, matches, non-matches, and passes.
 - Observed match rate, calculated from answered trials only. Show passes separately, not as incorrect answers.
 - The chance baseline for the chosen target pool.
-- A suitable uncertainty interval and plain-language note that short blocks vary by chance.
+- A 95% Wilson score interval and plain-language note that short blocks vary by chance.
 - Optional confidence-versus-accuracy summary when there is enough data.
 
 If the user passes every trial, show the match rate as unavailable rather than zero. Do not compare raw percentages across modes or color levels with different numbers of possible targets. Keep trial-by-trial review unavailable until the answer is locked; for blind evaluation, wait until the block ends.
