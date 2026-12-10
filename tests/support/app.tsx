@@ -1,11 +1,15 @@
 import { fireEvent, render, screen, within } from '@testing-library/preact';
 import type { SpeechOutput } from '../../src/audio/speech';
 import type { RecognitionCtor } from '../../src/audio/voice';
+import type { StorageBackend } from '../../src/persistence/backend';
+import type { StorageManagerLike } from '../../src/persistence/durability';
 import type { RandomSource } from '../../src/rng/random-source';
 import type { Protocol } from '../../src/session/types';
 import { App } from '../../src/ui/app/App';
+import type { ExportFn } from '../../src/ui/export-file';
 import { FIXED_NOW } from './pools';
 import { scriptedRandomSource } from './seeded-rng';
+import { MemoryBackend } from './storage';
 
 /**
  * Renders the whole app with an injected RNG. `targets` are forced target indices, one per
@@ -14,6 +18,10 @@ import { scriptedRandomSource } from './seeded-rng';
 export interface AppServices {
   readonly speech?: SpeechOutput | null;
   readonly recognition?: RecognitionCtor | null;
+  /** Device storage; a fresh, empty MemoryBackend when omitted. Pass null for "no storage". */
+  readonly storage?: StorageBackend | null;
+  readonly storageManager?: StorageManagerLike | null;
+  readonly exportFile?: ExportFn;
 }
 
 export function renderApp(
@@ -38,6 +46,10 @@ export function renderApp(
       now={FIXED_NOW}
       speech={options.speech ?? null}
       recognition={options.recognition ?? null}
+      storage={options.storage === undefined ? new MemoryBackend() : options.storage}
+      storageManager={options.storageManager ?? null}
+      appVersion="test"
+      {...(options.exportFile === undefined ? {} : { exportFile: options.exportFile })}
       echoGuardMs={0}
     />,
   );

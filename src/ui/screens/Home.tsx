@@ -74,8 +74,9 @@ export function Home({ navigate }: Props) {
       <section class="privacy" aria-labelledby="privacy-heading">
         <h2 id="privacy-heading">Privacy</h2>
         <p>
-          No account, analytics or ads. Nothing you enter is sent to a server; results stay on this
-          device.
+          No account, analytics or ads. Results stay on this device, where you can export or delete
+          them from Progress. The app sends nothing to a server; only optional voice answering uses
+          your browser's speech service.
         </p>
       </section>
     </>

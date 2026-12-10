@@ -2,19 +2,30 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { findMode, poolFor } from '../../modes/registry';
 import type { SpeechOutput } from '../../audio/speech';
 import type { RecognitionCtor } from '../../audio/voice';
+import type { StorageBackend } from '../../persistence/backend';
+import {
+  currentDurability,
+  requestDurability,
+  type Durability,
+  type StorageManagerLike,
+} from '../../persistence/durability';
+import { sessionsToCsv } from '../../persistence/export';
+import { SessionStore, type StoreSnapshot, type WriteResult } from '../../persistence/store';
 import type { RandomSource } from '../../rng/random-source';
 import { createSession, type SessionEngine } from '../../session/engine';
 import type { SessionRecord, SessionView } from '../../session/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Link } from '../components/Link';
+import { saveFile, type ExportFn, type ExportOutcome } from '../export-file';
+import { dateStamp, dateTime, plural, sessionTitle } from '../format';
 import { Home } from '../screens/Home';
-import { Progress } from '../screens/Progress';
+import { Progress, clearAllSummary, type Flash } from '../screens/Progress';
 import { Results } from '../screens/Results';
 import { Session, type SessionActions } from '../screens/Session';
 import { Setup } from '../screens/Setup';
-import { plural } from '../format';
+import { healthMessage, writeFailure } from '../storage-text';
 import { HOME, parseRoute, routeHash, type Route } from './routes';
-import { DEFAULT_SETTINGS, type Settings, type SetupChoices } from './settings';
+import type { Settings, SetupChoices } from './settings';
 
 export interface AppProps {
   /** Target source (crypto in production). Null when no secure source exists: fail closed. */
@@ -22,6 +33,14 @@ export interface AppProps {
   /** Session id factory; must not draw from `rng`. */
   readonly newId: () => string;
   readonly now?: () => Date;
+  /** Device storage; null when the browser offers none (nothing is kept after the visit). */
+  readonly storage?: StorageBackend | null;
+  /** `navigator.storage`, for persistent-storage requests; null/omitted when unsupported. */
+  readonly storageManager?: StorageManagerLike | null;
+  /** Stamped on stored sessions. */
+  readonly appVersion?: string;
+  /** Delivers export files (download or share sheet); injectable for tests. */
+  readonly exportFile?: ExportFn;
   /** Speech synthesis; null/omitted when unavailable (the prompt stays text-only). */
   readonly speech?: SpeechOutput | null;
   /** SpeechRecognition constructor; null/omitted hides voice answering. */
@@ -37,6 +56,8 @@ interface Active {
   readonly view: SessionView;
 }
 
+type DataDialog = { readonly kind: 'delete'; readonly id: string } | { readonly kind: 'clear-all' };
+
 const TITLES: Record<Route['name'], string> = {
   home: 'MindSightQuest',
   setup: 'Set up — MindSightQuest',
@@ -45,19 +66,47 @@ const TITLES: Record<Route['name'], string> = {
   progress: 'Progress — MindSightQuest',
 };
 
+const exportMessage = (outcome: ExportOutcome, name: string): Flash => {
+  switch (outcome) {
+    case 'downloaded':
+      return { tone: 'ok', text: `Exported ${name}.` };
+    case 'shared':
+      return { tone: 'ok', text: `Shared ${name}.` };
+    case 'cancelled':
+      return { tone: 'ok', text: 'Export cancelled.' };
+    case 'failed':
+      return { tone: 'error', text: "Couldn't create the export file in this browser." };
+  }
+};
+
 export function App({
   rng,
   newId,
   now,
+  storage = null,
+  storageManager = null,
+  appVersion = 'dev',
+  exportFile = saveFile,
   speech = null,
   recognition = null,
   echoGuardMs = DEFAULT_ECHO_GUARD_MS,
 }: AppProps) {
+  const [store] = useState(
+    () => new SessionStore(storage, { appVersion, now: now ?? (() => new Date()) }),
+  );
+  const [data, setData] = useState<StoreSnapshot>(() => store.snapshot());
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const [active, setActive] = useState<Active | null>(null);
-  const [sessions, setSessions] = useState<readonly SessionRecord[]>([]);
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const [dialog, setDialog] = useState<DataDialog | null>(null);
+  const [flash, setFlash] = useState<Flash | null>(null);
+  const [durability, setDurability] = useState<Durability>('unknown');
+  const askedDurability = useRef(false);
+
+  const refresh = () => {
+    setData(store.snapshot());
+  };
+  const settings = data.settings;
 
   // Latest values for event listeners registered once.
   const activeRef = useRef(active);
@@ -70,8 +119,20 @@ export function App({
     if (options?.replace === true) window.history.replaceState(null, '', hash);
     else window.history.pushState(null, '', hash);
     setRoute(to);
+    setFlash(null);
     document.documentElement.scrollTop = 0;
   }, []);
+
+  // What the browser currently promises about keeping data (asks nothing).
+  useEffect(() => {
+    let live = true;
+    void currentDurability(storageManager).then((d) => {
+      if (live) setDurability(d);
+    });
+    return () => {
+      live = false;
+    };
+  }, [storageManager]);
 
   // Back/forward: never leave an in-progress session without confirmation.
   useEffect(() => {
@@ -83,6 +144,7 @@ export function App({
         return;
       }
       setRoute(to);
+      setFlash(null);
     };
     window.addEventListener('popstate', onPopState);
     return () => {
@@ -90,7 +152,8 @@ export function App({
     };
   }, []);
 
-  // Reload / close tab during a session: ask the browser to confirm.
+  // Reload / close tab during a session: ask the browser to confirm. If the page goes anyway,
+  // the stored checkpoint (locked trials only) becomes an Incomplete record on the next load.
   useEffect(() => {
     if (!inProgress) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -106,8 +169,16 @@ export function App({
     document.title = TITLES[route.name];
   }, [route.name]);
 
-  const saveRecord = (record: SessionRecord) => {
-    setSessions((list) => [...list.filter((s) => s.id !== record.id), record]);
+  /** Writes an engine checkpoint: locked trials only, never the unlocked trial (decision 10). */
+  const saveRecord = (record: SessionRecord): WriteResult => {
+    const result = store.saveSession(record);
+    refresh();
+    return result;
+  };
+
+  const updateSettings = (change: (s: Settings) => Settings) => {
+    store.saveSettings(change(store.snapshot().settings));
+    refresh();
   };
 
   const startSession = (choices: SetupChoices) => {
@@ -120,13 +191,15 @@ export function App({
       },
       now === undefined ? { rng, id: newId() } : { rng, id: newId(), now },
     );
-    setSettings((s) => ({
+    updateSettings((s) => ({
       protocol: choices.protocol,
       plannedTrials: choices.plannedTrials,
       levelByMode: { ...s.levelByMode, [choices.modeId]: choices.levelId },
       audioPrompt: choices.audioPrompt,
       voiceAnswering: choices.voiceAnswering,
     }));
+    // Checkpoint from the start, so closing the tab still leaves an Incomplete record.
+    saveRecord(engine.checkpoint());
     setActive({ engine, view: engine.view() });
     navigate({ name: 'session' });
   };
@@ -139,10 +212,15 @@ export function App({
   };
 
   const finish = (record: SessionRecord) => {
-    saveRecord(record);
+    const result = saveRecord(record);
     setActive(null);
     setConfirmingEnd(false);
     navigate({ name: 'results', sessionId: record.id }, { replace: true });
+    // Ask once, after something worth keeping was saved (some browsers prompt).
+    if (result.ok && !askedDurability.current && storageManager !== null) {
+      askedDurability.current = true;
+      void requestDurability(storageManager).then(setDurability);
+    }
   };
 
   const actions: SessionActions = {
@@ -159,8 +237,7 @@ export function App({
     lock: () => {
       act((e) => {
         e.lock();
-        // The last lock ends the block; keep the record even if the user never taps "results".
-        if (e.view().status === 'complete') saveRecord(e.checkpoint());
+        saveRecord(e.checkpoint());
       });
     },
     next: () => {
@@ -187,6 +264,49 @@ export function App({
   const newSessionLike = (record: SessionRecord) => {
     const modeId = findMode(record.pool.modeId) === undefined ? 'colors' : record.pool.modeId;
     navigate({ name: 'setup', modeId });
+  };
+
+  // History excludes the session being played (its checkpoint is stored, not listed).
+  const history = data.sessions.filter((s) => s.status !== 'in-progress');
+  const extraCount =
+    data.backupKeys.length +
+    (data.notices.find((n) => n.kind === 'unreadable-sessions')?.count ?? 0);
+  const writable = data.health.kind !== 'read-only';
+
+  const runExport = (format: 'csv' | 'json') => {
+    const name = `mindsightquest-${dateStamp((now ?? (() => new Date()))())}.${format}`;
+    const file =
+      format === 'csv'
+        ? { name, type: 'text/csv;charset=utf-8', text: sessionsToCsv(history) }
+        : { name, type: 'application/json', text: store.exportJson() };
+    void exportFile(file).then((outcome) => {
+      setFlash(exportMessage(outcome, name));
+    });
+  };
+
+  const confirmDialog = () => {
+    if (dialog === null) return;
+    if (dialog.kind === 'delete') {
+      const result = store.deleteSession(dialog.id);
+      refresh();
+      setDialog(null);
+      if (result.ok) {
+        navigate({ name: 'progress' }, { replace: true });
+        setFlash({ tone: 'ok', text: 'Session deleted.' });
+      } else {
+        setFlash({ tone: 'error', text: `Couldn't delete the session. ${writeFailure(result)}` });
+      }
+      return;
+    }
+    const count = history.length;
+    const result = store.clearAll();
+    refresh();
+    setDialog(null);
+    setFlash(
+      result.ok
+        ? { tone: 'ok', text: `Deleted ${plural(count, 'session', 'sessions')}.` }
+        : { tone: 'error', text: `Nothing was deleted. ${writeFailure(result)}` },
+    );
   };
 
   let screen: preact.JSX.Element;
@@ -224,10 +344,10 @@ export function App({
               audioOn: speech !== null && settings.audioPrompt,
               voiceOn: recognition !== null && settings.voiceAnswering,
               setAudioOn: (on) => {
-                setSettings((s) => ({ ...s, audioPrompt: on }));
+                updateSettings((s) => ({ ...s, audioPrompt: on }));
               },
               setVoiceOn: (on) => {
-                setSettings((s) => ({ ...s, voiceAnswering: on }));
+                updateSettings((s) => ({ ...s, voiceAnswering: on }));
               },
               paused: confirmingEnd,
               echoGuardMs,
@@ -236,31 +356,68 @@ export function App({
         );
       break;
     case 'results': {
-      const record = sessions.find((s) => s.id === route.sessionId);
+      const record = history.find((s) => s.id === route.sessionId);
+      const problem = healthMessage(data.health);
       screen =
         record === undefined ? (
           <NotFound
             navigate={navigate}
-            message="That session isn't available. History isn't saved between visits yet."
+            message="That session isn't available. It may have been deleted."
           />
         ) : (
-          <Results record={record} navigate={navigate} onNewSession={newSessionLike} />
+          <Results
+            record={record}
+            storage={
+              data.unsaved.has(record.id) || data.health.kind !== 'ok'
+                ? { saved: false, reason: problem ?? '' }
+                : { saved: true }
+            }
+            writable={writable}
+            flash={flash}
+            navigate={navigate}
+            onNewSession={newSessionLike}
+            onSaveNotes={(notes) => {
+              const result = store.setNotes(record.id, notes);
+              refresh();
+              return result;
+            }}
+            onDelete={() => {
+              setDialog({ kind: 'delete', id: record.id });
+            }}
+          />
         );
       break;
     }
     case 'progress':
-      screen = <Progress sessions={sessions} navigate={navigate} />;
+      screen = (
+        <Progress
+          sessions={history}
+          unsaved={data.unsaved}
+          health={data.health}
+          notices={data.notices}
+          durability={durability}
+          flash={flash}
+          navigate={navigate}
+          hasData={history.length + extraCount > 0}
+          onExport={runExport}
+          onClearAll={() => {
+            setDialog({ kind: 'clear-all' });
+          }}
+        />
+      );
       break;
   }
 
   const lockedCount = active?.view.lockedCount ?? 0;
+  const modal = confirmingEnd || dialog !== null;
+  const deleting = dialog?.kind === 'delete' ? history.find((s) => s.id === dialog.id) : undefined;
 
   return (
     <>
       <a class="skip-link" href="#main">
         Skip to content
       </a>
-      <header class="site-header" inert={confirmingEnd}>
+      <header class="site-header" inert={modal}>
         {route.name === 'session' && inProgress ? (
           <span class="site-header__brand">MindSightQuest</span>
         ) : (
@@ -274,7 +431,7 @@ export function App({
           </>
         )}
       </header>
-      <main id="main" class="page" tabIndex={-1} inert={confirmingEnd}>
+      <main id="main" class="page" tabIndex={-1} inert={modal}>
         {screen}
       </main>
       {confirmingEnd && inProgress && (
@@ -293,6 +450,39 @@ export function App({
               : `Your ${plural(lockedCount, 'locked answer', 'locked answers')} will be kept as an Incomplete block.`}{' '}
             The current trial isn't scored, and a block can't be resumed.
           </p>
+        </ConfirmDialog>
+      )}
+      {dialog?.kind === 'delete' && deleting !== undefined && (
+        <ConfirmDialog
+          title="Delete this session?"
+          confirmLabel="Delete session"
+          cancelLabel="Keep it"
+          onConfirm={confirmDialog}
+          onCancel={() => {
+            setDialog(null);
+          }}
+        >
+          <p>
+            This permanently deletes the {sessionTitle(deleting)} session from{' '}
+            {dateTime(deleting.startedAt)}, including its notes, from this device.
+          </p>
+        </ConfirmDialog>
+      )}
+      {dialog?.kind === 'clear-all' && (
+        <ConfirmDialog
+          title="Delete all history?"
+          confirmLabel={
+            history.length === 1
+              ? 'Delete 1 session'
+              : `Delete all ${String(history.length)} sessions`
+          }
+          cancelLabel="Keep history"
+          onConfirm={confirmDialog}
+          onCancel={() => {
+            setDialog(null);
+          }}
+        >
+          <p>{clearAllSummary(history.length, extraCount)}</p>
         </ConfirmDialog>
       )}
     </>
