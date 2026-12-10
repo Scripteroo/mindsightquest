@@ -264,3 +264,75 @@ accepted ones. Supersede them with a new entry instead.
     enforces this rather than Dependabot: Dependabot does not bump workflow `container:` images,
     and separate npm and image PRs would each break e2e on their own. When a Dependabot PR bumps
     `@playwright/test`, update the tag in `.github/workflows/ci.yml` on that branch.
+
+## Phase 5 (2026-12-10)
+
+60. **Offline cache.** The service worker (vite-plugin-pwa `generateSW`, Workbox) precaches the
+    app shell (`index.html`), the JS bundle (which holds the mode and target definitions), CSS,
+    the manifest and every icon. It has a navigation fallback to `index.html`, so Colors,
+    Zener and Numbers sessions run offline after one successful load. `clientsClaim` lets
+    that first load work offline without a reload. **Versioning:** every precache entry
+    carries a content revision (hash), so any build that changes a file produces a
+    byte-different `sw.js`. That installs as a new worker, and on activation its entries
+    replace the old ones (`cleanupOutdatedCaches` also removes caches from older Workbox
+    formats). The cache prefix is `mindsightquest`.
+61. **Deferred updates** (`src/pwa/update-controller.ts`, registered with workbox-window in
+    `src/pwa/register.ts`).
+    - A new worker waits; `skipWaiting` is sent only by `apply()`.
+    - `apply()` refuses while a session screen is open: in progress, or finished but its
+      results not yet opened.
+    - "Update ready. Your history stays on this device." with **Update now** appears only on
+      Home, Progress and Results. It is never shown on Setup or the session screen.
+    - When the new worker takes control, the page reloads. If a session started in between,
+      the reload waits for the next tap.
+    - On the next launch, a worker that was already waiting applies at once; no session can
+      be open yet (v1 has no resume).
+    - Ending a session never reloads by itself.
+    - A worker activated from another tab marks this page stale; it reloads only on tap.
+    - When the app returns to the foreground it checks for an update, at most every 30
+      minutes.
+62. **Offline detection** (`src/pwa/connectivity.ts`). `navigator.onLine === false` and the
+    `offline` event switch to offline at once. `true` is not trusted alone: a small
+    same-origin `HEAD` request for the manifest (unique query, `no-store`, so neither the
+    precache nor the HTTP cache answers) confirms it. Probes run at start, on `online`, when
+    the page becomes visible and after a failed update check. While a probe fails but the
+    browser still claims to be online, it re-probes every 30 s. **Hidden pages make no
+    requests:** while `visibilityState` is `hidden`, retries stop, `online` events and failure
+    reports don't probe, and a probe in flight is ignored. One probe runs immediately when the
+    page becomes visible again. The `offline` event still applies, as it needs no request.
+    **Limits:** between checks
+    the banner can lag reality by up to 30 s. A captive portal that answers every request
+    looks online. The probe is the app's only network request of its own, and it carries
+    no data.
+63. **Offline wording.** The banner says exactly "No network — using cached content." It is
+    in-flow below the header (not an overlay) and sits in a polite live region that is always
+    present. While offline, voice answering says "Needs a connection — you can still answer
+    with the buttons.", in Setup and next to the session toggle (part of its accessible
+    description). The toggle is not disabled: some browsers recognize speech on the device,
+    and a `network` error already turns voice off (decision 41). The prompt is always shown
+    as text.
+64. **Manifest and icons.** Fields:
+    - `id`, `start_url` and `scope` are `./`; display is `standalone`.
+    - `theme_color` and `background_color` are read from `tokens.css` at build time.
+    - Icons: 64, 192 and 512 px (`any`) and 512 px maskable.
+    - `index.html` keeps `viewport-fit=cover` and an apple-touch-icon. The body already pads
+      by the safe-area insets.
+    - The 180 px apple-touch icon is full bleed: an opaque forest-green square with no alpha
+      channel and no rounded corners of its own, because iOS applies its own mask. The PWA
+      e2e checks that its four corner pixels are opaque forest green.
+
+    The source icon is a calm horizon: an ivory half disc on a horizon line over a forest-green
+    field. It has no eyes, brains, crystal balls or mystical imagery. `npm run icons`
+    regenerates all sizes from it.
+
+65. **Install help** on Home: iPhone/iPad Safari: Share → Add to Home Screen; Android: browser
+    menu → Install (or Add to Home screen). It adds "Menu names vary by browser and version."
+    and claims no verified support. Screen readers hear "then" instead of the arrow. It is
+    hidden when the app already runs standalone.
+66. **Phase 4 polish.** Progress cards say "N matches / M answered (rate)" (plural-aware;
+    passes excluded and listed as "· N passed"), matching Results. The header Progress link
+    has `aria-current="page"` on Progress, shown by a heavier underline.
+67. **Update e2e.** Playwright cannot intercept the browser's fetch of `sw.js`, and changing
+    `dist/` would disturb parallel tests. So the update test serves its own copy of the build
+    on a separate origin and "deploys" a byte-different `sw.js` there
+    (`e2e/support/static-server.ts`). PWA e2e runs in desktop Chromium only.

@@ -34,8 +34,13 @@ export interface SessionOptions {
 }
 
 /** From the home screen: choose a mode, configure setup and start. */
-export async function startSession(page: Page, options: SessionOptions): Promise<void> {
-  await page.goto('./');
+export async function startSession(
+  page: Page,
+  options: SessionOptions,
+  /** Where the app is served; defaults to the Playwright baseURL. */
+  home = './',
+): Promise<void> {
+  await page.goto(home);
   await page
     .getByRole('navigation', { name: 'Modes' })
     .getByRole('link', { name: new RegExp(options.mode) })

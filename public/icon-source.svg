@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#1f3d2b"/>
-  <circle cx="256" cy="256" r="150" fill="none" stroke="#faf6ec" stroke-width="28"/>
-  <circle cx="256" cy="256" r="78" fill="none" stroke="#faf6ec" stroke-width="20" opacity="0.85"/>
-  <circle cx="256" cy="256" r="30" fill="#d9e59a"/>
+  <!-- MindSightQuest: a calm horizon. Forest-green field, an ivory half disc resting on a
+       horizon line, and a fainter line below. Abstract on purpose: no eyes or mystical imagery. -->
+  <rect width="512" height="512" rx="112" fill="#1f3d2b"/>
+  <path d="M148 268a108 108 0 0 1 216 0z" fill="#faf6ec"/>
+  <rect x="100" y="292" width="312" height="22" rx="11" fill="#faf6ec"/>
+  <rect x="164" y="340" width="184" height="22" rx="11" fill="#faf6ec" opacity="0.5"/>
 </svg>

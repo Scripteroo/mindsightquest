@@ -1,3 +1,5 @@
+import { isStandalone } from '../pwa/display';
+
 export interface ExportFile {
   readonly name: string;
   readonly type: string;
@@ -11,17 +13,6 @@ export type ExportFn = (file: ExportFile) => Promise<ExportOutcome>;
 interface ShareNavigator {
   canShare?: (data: { files: File[] }) => boolean;
   share?: (data: { files: File[]; title: string }) => Promise<void>;
-  standalone?: boolean;
-}
-
-/** Installed to the home screen (iOS sets navigator.standalone; others use display-mode). */
-function isStandalone(): boolean {
-  const nav = navigator as ShareNavigator;
-  return (
-    nav.standalone === true ||
-    (typeof window.matchMedia === 'function' &&
-      window.matchMedia('(display-mode: standalone)').matches)
-  );
 }
 
 const isAbort = (e: unknown) =>

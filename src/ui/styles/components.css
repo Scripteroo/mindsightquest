@@ -77,6 +77,12 @@
   font-weight: 600;
 }
 
+/* You are here: a heavier underline, not color alone. */
+.site-header__link[aria-current='page'] {
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.3em;
+}
+
 /* ---------- Buttons ---------- */
 
 .button {
@@ -1055,4 +1061,66 @@
 .button--danger:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* ---------- PWA: offline banner, update notice, install help ---------- */
+
+.net-status:empty {
+  display: none;
+}
+
+.offline-banner {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border-left: 4px solid var(--color-forest-muted);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-ivory-deep);
+  font-size: 0.9375rem;
+}
+
+.update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-left: 4px solid var(--color-forest-soft);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-chartreuse-soft);
+}
+
+.update-notice__text {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.update-notice__button {
+  flex: none;
+}
+
+.install-help {
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--space-2);
+  font-size: 0.9375rem;
+}
+
+.install-help h2 {
+  font-size: 1.125rem;
+  margin-bottom: var(--space-1);
+}
+
+.install-help p,
+.install-help ul {
+  margin-top: 0;
+}
+
+.install-help ul {
+  padding-left: 1.25rem;
+}
+
+.voice-offline {
+  font-weight: 600;
 }

@@ -22,6 +22,7 @@ import {
 import {
   VOICE_DISCLOSURE,
   VOICE_HOW_TO,
+  VOICE_OFFLINE_NOTE,
   VOICE_SHORT_NOTE,
   useSessionSpeech,
   useVoiceListener,
@@ -50,6 +51,8 @@ export interface SessionAudio {
   readonly paused: boolean;
   /** Ignore recognition results while (and this long after) the app is speaking. */
   readonly echoGuardMs: number;
+  /** False while offline: the voice control says it needs a connection. Default true. */
+  readonly online?: boolean;
 }
 
 interface Props {
@@ -164,6 +167,7 @@ export function Session({ view, actions, audio }: Props) {
       {view.status === 'in-progress' && audio.recognition !== null && (
         <VoiceControls
           on={audio.voiceOn}
+          online={audio.online ?? true}
           status={voiceStatus}
           onToggle={(on) => {
             setVoiceStatus(VOICE_HOW_TO);
@@ -441,10 +445,12 @@ function AudioControls({
  */
 function VoiceControls({
   on,
+  online,
   status,
   onToggle,
 }: {
   on: boolean;
+  online: boolean;
   status: string;
   onToggle: (on: boolean) => void;
 }) {
@@ -454,7 +460,7 @@ function VoiceControls({
         type="button"
         class="chip"
         aria-pressed={on}
-        aria-describedby="voice-note"
+        aria-describedby={online ? 'voice-note' : 'voice-offline voice-note'}
         onClick={() => {
           onToggle(!on);
         }}
@@ -462,6 +468,11 @@ function VoiceControls({
         <ToggleDot on={on} />
         Voice answering: {on ? 'On' : 'Off'}
       </button>
+      {!online && (
+        <p id="voice-offline" class="hint voice-offline">
+          {VOICE_OFFLINE_NOTE}
+        </p>
+      )}
       {on ? (
         <p id="voice-note" class="voice-status" role="status">
           {status}

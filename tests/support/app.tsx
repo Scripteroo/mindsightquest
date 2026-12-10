@@ -3,6 +3,7 @@ import type { SpeechOutput } from '../../src/audio/speech';
 import type { RecognitionCtor } from '../../src/audio/voice';
 import type { StorageBackend } from '../../src/persistence/backend';
 import type { StorageManagerLike } from '../../src/persistence/durability';
+import type { PwaServices } from '../../src/pwa/register';
 import type { RandomSource } from '../../src/rng/random-source';
 import type { Protocol } from '../../src/session/types';
 import { App } from '../../src/ui/app/App';
@@ -22,6 +23,8 @@ export interface AppServices {
   readonly storage?: StorageBackend | null;
   readonly storageManager?: StorageManagerLike | null;
   readonly exportFile?: ExportFn;
+  /** Service worker updates, connectivity and display mode; omitted = none (always online). */
+  readonly pwa?: PwaServices | null;
 }
 
 export function renderApp(
@@ -51,6 +54,7 @@ export function renderApp(
       appVersion="test"
       {...(options.exportFile === undefined ? {} : { exportFile: options.exportFile })}
       echoGuardMs={0}
+      pwa={options.pwa ?? null}
     />,
   );
 }
