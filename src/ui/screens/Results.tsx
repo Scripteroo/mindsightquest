@@ -1,3 +1,6 @@
+import { useState } from 'preact/hooks';
+import type { StoredSession } from '../../persistence/schema';
+import type { WriteResult } from '../../persistence/store';
 import { confidenceSummary } from '../../scoring/confidence';
 import { summarize, type SessionSummary } from '../../scoring/summary';
 import { outcomeOf } from '../../session/engine';
@@ -13,28 +16,53 @@ import {
   outcomeLabel,
   percent,
   plural,
-  poolTitle,
   protocolLabel,
+  sessionTitle,
   statusLabel,
   targetById,
 } from '../format';
+import { writeFailure } from '../storage-text';
+import type { Flash } from './Progress';
 
 interface Props {
   /** An ended session (complete or incomplete); its targets may be shown. */
-  readonly record: SessionRecord;
+  readonly record: StoredSession;
+  /** Whether this session is written to the device, and if not, why. */
+  readonly storage: { readonly saved: true } | { readonly saved: false; readonly reason: string };
+  /** Notes and deletion are unavailable while stored data is read-only. */
+  readonly writable: boolean;
+  readonly flash: Flash | null;
   readonly navigate: (route: Route) => void;
   readonly onNewSession: (record: SessionRecord) => void;
+  readonly onSaveNotes: (notes: string) => WriteResult;
+  readonly onDelete: () => void;
 }
 
-export function Results({ record, navigate, onNewSession }: Props) {
+export function Results(props: Props) {
+  const { record, navigate, onNewSession } = props;
   const summary = summarize(record);
+  const legacy = record.legacy !== undefined;
   return (
     <>
       <h1>Results</h1>
       <p class="meta">
-        {poolTitle(record.pool)} · {protocolLabel(record.protocol)}
+        {sessionTitle(record)} · {protocolLabel(record.protocol)}
         <br />
         {dateTime(record.startedAt)}
+      </p>
+      {props.flash !== null && (
+        <p
+          class={props.flash.tone === 'error' ? 'notice notice--error' : 'notice notice--ok'}
+          role="status"
+        >
+          {props.flash.text}
+        </p>
+      )}
+      <p class={props.storage.saved ? 'save-state' : 'notice notice--error'}>
+        {props.storage.saved
+          ? 'Saved on this device.'
+          : `Not saved on this device. ${props.storage.reason}`}
+        {legacy && ' From an earlier version of the app; kept read-only under its original name.'}
       </p>
       <p class={`status status--${record.status}`}>
         {statusLabel(record.status)}
@@ -51,17 +79,25 @@ export function Results({ record, navigate, onNewSession }: Props) {
 
       <ConfidenceSection record={record} />
       <TrialReview record={record} />
+      <Notes
+        key={record.id}
+        notes={record.notes}
+        editable={props.writable && !legacy}
+        onSave={props.onSaveNotes}
+      />
 
       <div class="actions actions--stack">
-        <button
-          type="button"
-          class="button button--primary button--block"
-          onClick={() => {
-            onNewSession(record);
-          }}
-        >
-          New session
-        </button>
+        {!legacy && (
+          <button
+            type="button"
+            class="button button--primary button--block"
+            onClick={() => {
+              onNewSession(record);
+            }}
+          >
+            New session
+          </button>
+        )}
         <Link to={{ name: 'progress' }} navigate={navigate} class="button button--secondary">
           Progress
         </Link>
@@ -69,7 +105,80 @@ export function Results({ record, navigate, onNewSession }: Props) {
           Home
         </Link>
       </div>
+
+      {props.writable && (
+        <section class="danger-zone" aria-labelledby="delete-heading">
+          <h2 id="delete-heading">Delete</h2>
+          <p class="hint">Permanently removes this session and its notes from this device.</p>
+          <button type="button" class="button button--danger" onClick={props.onDelete}>
+            Delete session
+          </button>
+        </section>
+      )}
     </>
+  );
+}
+
+const NOTES_MAX = 2000;
+
+/** Optional free-text notes. "Saved" is shown only after the device accepted the write. */
+function Notes({
+  notes,
+  editable,
+  onSave,
+}: {
+  notes: string;
+  editable: boolean;
+  onSave: (notes: string) => WriteResult;
+}) {
+  const [draft, setDraft] = useState(notes);
+  const [status, setStatus] = useState<Flash | null>(null);
+  return (
+    <section class="notes" aria-labelledby="notes-heading">
+      <h2 id="notes-heading">Notes</h2>
+      {editable ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const result = onSave(draft);
+            setStatus(
+              result.ok
+                ? { tone: 'ok', text: 'Notes saved on this device.' }
+                : { tone: 'error', text: `Notes not saved. ${writeFailure(result)}` },
+            );
+          }}
+        >
+          <label class="notes__label">
+            Your notes on this session (optional)
+            <textarea
+              class="notes__input"
+              rows={4}
+              maxLength={NOTES_MAX}
+              value={draft}
+              onInput={(e) => {
+                setDraft(e.currentTarget.value);
+                setStatus(null);
+              }}
+            />
+          </label>
+          <div class="notes__actions">
+            <button type="submit" class="button button--secondary" disabled={draft === notes}>
+              Save notes
+            </button>
+            {status !== null && (
+              <p
+                class={status.tone === 'error' ? 'notice notice--error' : 'notes__saved'}
+                role="status"
+              >
+                {status.text}
+              </p>
+            )}
+          </div>
+        </form>
+      ) : (
+        <p class={notes === '' ? 'hint' : 'notes__text'}>{notes === '' ? 'No notes.' : notes}</p>
+      )}
+    </section>
   );
 }
 

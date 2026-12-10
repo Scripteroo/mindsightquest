@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { createSpeechOutput } from './audio/speech';
 import { asRecognitionCtor } from './audio/voice';
+import { webStorageBackend } from './persistence/backend';
 import { createCryptoRandomSource, isCryptoRandomAvailable } from './rng/crypto-source';
 import { randomId } from './rng/ids';
 import type { RandomSource } from './rng/random-source';
@@ -32,8 +33,24 @@ const recognition = asRecognitionCtor(
   speechGlobals['SpeechRecognition'] ?? speechGlobals['webkitSpeechRecognition'],
 );
 
+// Storage is reached lazily: reading `window.localStorage` itself throws where it is blocked,
+// and the store turns that into a clear "not saved" state instead of a crash.
+const storage = webStorageBackend(() => window.localStorage);
+const storageManager = 'storage' in navigator ? navigator.storage : null;
+
 const root = document.getElementById('app');
 if (!root) {
   throw new Error('Missing #app root element');
 }
-render(<App rng={targetSource} newId={newId} speech={speech} recognition={recognition} />, root);
+render(
+  <App
+    rng={targetSource}
+    newId={newId}
+    storage={storage}
+    storageManager={storageManager}
+    appVersion={__APP_VERSION__}
+    speech={speech}
+    recognition={recognition}
+  />,
+  root,
+);

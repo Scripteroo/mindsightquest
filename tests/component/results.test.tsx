@@ -2,8 +2,9 @@ import { render, screen, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 import { poolFor } from '../../src/modes/registry';
 import type { PoolSnapshot } from '../../src/modes/types';
+import type { StoredSession } from '../../src/persistence/schema';
 import { wilsonInterval } from '../../src/scoring/wilson';
-import type { Choice, Confidence, LockedTrial, SessionRecord } from '../../src/session/types';
+import type { Choice, Confidence, LockedTrial } from '../../src/session/types';
 import { Results } from '../../src/ui/screens/Results';
 
 const POOL = poolFor('colors', 'primary');
@@ -18,7 +19,7 @@ function trial(
   return { index, targetId, choice: c, confidence, lockedAt: '2026-01-01T00:00:00.000Z' };
 }
 
-function record(trials: LockedTrial[], overrides: Partial<SessionRecord> = {}): SessionRecord {
+function record(trials: LockedTrial[], overrides: Partial<StoredSession> = {}): StoredSession {
   const pool: PoolSnapshot = overrides.pool ?? POOL;
   return {
     id: 'r1',
@@ -30,13 +31,27 @@ function record(trials: LockedTrial[], overrides: Partial<SessionRecord> = {}): 
     startedAt: '2026-01-01T00:00:00.000Z',
     endedAt: '2026-01-01T00:10:00.000Z',
     trials,
+    schemaVersion: 1,
+    appVersion: 'test',
+    notes: '',
     ...overrides,
   };
 }
 
 const noop = () => undefined;
-const show = (r: SessionRecord) =>
-  render(<Results record={r} navigate={noop} onNewSession={noop} />);
+const show = (r: StoredSession) =>
+  render(
+    <Results
+      record={r}
+      storage={{ saved: true }}
+      writable
+      flash={null}
+      navigate={noop}
+      onNewSession={noop}
+      onSaveNotes={() => ({ ok: true })}
+      onDelete={noop}
+    />,
+  );
 const value = (id: string) => screen.getByTestId(id).textContent;
 
 describe('Results', () => {

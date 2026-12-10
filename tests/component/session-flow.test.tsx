@@ -421,7 +421,9 @@ describe('home and progress', () => {
 
     openProgress();
     expect(heading1()).toHaveTextContent('Progress');
-    const groups = screen.getAllByRole('region');
+    const groups = screen
+      .getAllByRole('region')
+      .filter((r) => r.classList.contains('history-group'));
     expect(groups.map((g) => within(g).getByRole('heading').textContent)).toEqual([
       'Colors · Level 1 — Primary colors',
       'Colors · Level 2 — Six colors',
@@ -433,10 +435,11 @@ describe('home and progress', () => {
     expect(heading1()).toHaveTextContent('Results');
   });
 
-  it('progress shows an empty state and says history is not saved yet', () => {
+  it('progress shows an empty state and says where data is kept', () => {
     renderApp({ hash: '#/progress' });
     expect(screen.getByText(/No sessions yet/)).toBeInTheDocument();
-    expect(screen.getByText(/History isn't saved yet/)).toBeInTheDocument();
+    expect(screen.getByText(/stored only in this browser on this device/)).toBeInTheDocument();
+    expect(screen.queryByText(/isn't saved yet/)).toBeNull();
   });
 
   it('unknown session and missing active session show a safe message', () => {

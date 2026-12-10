@@ -77,3 +77,17 @@ export function dateTime(iso: string): string {
 export function plural(n: number, one: string, many: string): string {
   return `${String(n)} ${n === 1 ? one : many}`;
 }
+
+/** Title for a stored session: its legacy label, or the current mode/level name. */
+export function sessionTitle(session: {
+  readonly pool: PoolSnapshot;
+  readonly legacy?: { readonly label: string };
+}): string {
+  return session.legacy?.label ?? poolTitle(session.pool);
+}
+
+/** YYYY-MM-DD in local time, for export file names. */
+export function dateStamp(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

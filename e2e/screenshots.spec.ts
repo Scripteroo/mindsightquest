@@ -99,3 +99,50 @@ test('capture Colors Level 3 and Numbers sessions at 375 × 812 (no scrolling)',
     await page.screenshot({ path: shot(file), animations: 'disabled' });
   }
 });
+
+test('capture Progress, notes, export controls and the clear-all dialog at 375px', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Captured once, in Chromium');
+  await forceTargets(page, [0, 1, 2, 0, 2, 1, 0, 0, 2, 1]);
+  const unfocus = () => page.locator('body').click({ position: { x: 1, y: 1 } });
+
+  // A finished Colors block with notes.
+  await startSession(page, { mode: 'Colors', level: 'Level 1', protocol: 'Practice' });
+  for (let i = 0; i < 10; i += 1) {
+    await answer(page, i % 2 === 0 ? 'Red' : 'Blue');
+    await lock(page);
+    await page.getByRole('button', { name: i === 9 ? 'See results' : 'Next trial' }).click();
+  }
+  await page
+    .getByRole('textbox', { name: /Your notes on this session/ })
+    .fill('Evening, quiet room. Felt more sure about red than blue.');
+  await page.getByRole('button', { name: 'Save notes' }).click();
+  await expect(page.getByText('Notes saved on this device.')).toBeVisible();
+  await unfocus();
+  await page.screenshot({ path: shot('11-results-notes'), fullPage: true });
+
+  // A Zener Blind block ended early (Incomplete).
+  await startSession(page, { mode: 'Zener', protocol: 'Blind evaluation' });
+  for (const label of ['Star', 'Circle', 'Wavy lines']) {
+    await answer(page, label);
+    await lock(page);
+    await page.getByRole('button', { name: 'Next trial' }).click();
+  }
+  await page.getByRole('button', { name: 'End session' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End session' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Results' })).toBeVisible();
+
+  await page.getByRole('banner').getByRole('link', { name: 'Progress' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible();
+  await unfocus();
+  await page.screenshot({ path: shot('10-progress'), fullPage: true });
+
+  const data = page.getByRole('region', { name: 'Your data' });
+  await data.scrollIntoViewIfNeeded();
+  await data.screenshot({ path: shot('12-export-controls') });
+
+  await page.getByRole('button', { name: 'Delete all history' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Delete all history?' })).toBeVisible();
+  await page.screenshot({ path: shot('13-clear-all-dialog'), animations: 'disabled' });
+});

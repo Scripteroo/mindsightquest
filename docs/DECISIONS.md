@@ -81,6 +81,8 @@ accepted ones. Supersede them with a new entry instead.
 23. **In-memory history and settings until Phase 4.** Progress says plainly that history is not
     saved yet. Setup remembers the last mode level, protocol and trial count as defaults for the
     visit. Notes, export, delete, clear-all and a Settings screen arrive with persistence.
+    _Superseded by decisions 44–58 (Phase 4): history and settings persist; there is no
+    separate Settings screen._
 24. **Setup also offers mode selection** (SPEC: setup lets the user choose the mode), pre-filled
     from the Home action.
 25. **Blind block end.** After the final lock the session screen shows only "Block complete";
@@ -165,3 +167,93 @@ accepted ones. Supersede them with a new entry instead.
     conveys the state (refines decision 26). In answer tiles the mark sits in the top corner so
     selecting never re-wraps a label; the Pass button keeps it inline. The audio and voice
     toggles state "On"/"Off" in their text; their ●/○ dot is likewise `aria-hidden`.
+
+## Phase 4 (2026-12-10)
+
+44. **One envelope, rewritten whole.** Everything lives under one `localStorage` key,
+    `mindsightquest:data`, as `{schemaVersion: 1, sessions, settings, unreadable}`. Each change
+    writes the whole envelope, so a failed write leaves the previous copy intact. Access goes
+    through `StorageBackend` (`getItem`/`setItem`/`removeItem`/`keys`), and `localStorage` is
+    touched lazily on every call, so a browser that blocks storage fails at the call, not at
+    startup.
+45. **Stored session = engine record + `schemaVersion`, `appVersion`, `notes`** (and `legacy`
+    for migrated prototype sessions). The pool, labels, colors and baseline are the session's
+    own snapshot; loading never consults today's mode definitions. Loading validates strictly
+    (baseline = 1 / pool size, trials indexed in order, responses in the pool, no confidence on
+    a Pass). A session that fails validation is kept verbatim in `unreadable`, exported with the
+    JSON, and never dropped. `appVersion` comes from `package.json` through a Vite `define`
+    (`__APP_VERSION__`), because production code may not import outside `src/`.
+46. **Settings** persist: protocol, trial count (default 20; 10/20/50 only), the last level per
+    mode, audio prompt (default on) and voice answering (default off). Invalid stored fields fall
+    back to their defaults one by one instead of discarding the rest.
+47. **Checkpoints (decision 10).** Starting a block and every lock write
+    `engine.checkpoint()`: locked trials only, never the open trial's target. A component test
+    drives sessions through a spy backend that records the full storage contents after every
+    write. Runs that differ only in trial k's target must produce byte-identical storage until
+    trial k locks, across all modes × both protocols × several k, including a settings write
+    and End early while trial k is open. A deliberate leak fails it.
+48. **Reload or close mid-block.** v1 has no resume (decision 9). On load, any stored session
+    still `in-progress` is finalized as Incomplete with its locked trials. Its end time is the
+    last lock (or its start), and Progress shows "N session(s) left in progress was/were kept as
+    Incomplete". The `#/session` route after a reload says there is no session in progress.
+49. **Version handling.** A missing `schemaVersion` with a `sessions` array is the prototype
+    shape (v0). Older versions run through the migrator chain (`0 → 1`). The original text is
+    first copied to `mindsightquest:backup:pre-migration:<time>`. If that copy fails, the
+    converted data is shown read-only for the visit, nothing is written, and JSON export
+    returns the original text. A _newer_ `schemaVersion` opens read-only: it is shown as far as
+    it parses, every write is refused, and JSON export returns the stored text unchanged.
+    Unparseable data is copied to `mindsightquest:backup:unreadable:<time>` before starting
+    fresh. If that copy can't be made, the app stays read-only rather than overwrite it.
+50. **Prototype (v0) sessions** (fixtures built from the SPEC; no real prototype data exists):
+    - Each session keeps its own option list as its pool, with baseline 1 / its size and
+      pool id `legacy-<level>`.
+    - Four colors become "Colors — earlier version (4 colors)" with a 25% baseline. They are
+      never relabeled Level 1, even though three of the colors match.
+    - Zener-as-level becomes the Zener mode only when the options are exactly the five Zener
+      symbols (case-insensitive); otherwise, and for Shapes, the session gets
+      "<Level> — earlier version".
+    - Ids fall back to `prototype-<n>` and `appVersion` is `prototype`.
+    - A `null` or `"pass"` guess is a Pass, and its confidence is dropped (decision 31).
+    - Sessions that can't be converted go to `unreadable`.
+51. **Legacy sessions are read-only** (no notes edits, no "New session", since the pool isn't
+    playable) but can be deleted. Progress groups them after current modes and never pools
+    them with current levels.
+52. **Write failures.** With storage blocked (access throws) or full (`QuotaExceededError` or
+    equivalent), the app says so in plain words. The UI never says "saved" unless the write
+    succeeded:
+    - A finished block is still shown, marked "Not saved on this device" with the reason.
+    - Notes edits, delete and clear-all are not applied in memory when the write fails, so
+      nothing pretends to be gone or kept.
+    - When storage could not be read at all, the app never writes, so it can't overwrite
+      history it couldn't see.
+53. **Durability.** `navigator.storage.persisted()` is checked on load. `persist()` is
+    requested once, after the first finished block is saved, rather than on first visit when
+    there is nothing to keep. Progress says "Your browser has agreed to keep this data…" only
+    when `persisted()`/`persist()` returned true. Otherwise it explains that browsers may clear
+    site data and suggests export.
+54. **Delete and clear all.**
+    - Deleting one session asks first, from its Results page ("Delete this session?",
+      "Delete session" / "Keep it").
+    - "Delete all history" names the count in the dialog and on the confirm button
+      ("Delete all 2 sessions"). It removes sessions, unreadable entries and backup copies, and
+      keeps settings.
+    - The page behind a modal is `inert`.
+55. **CSV export.** Columns are fixed (`session_id … app_version`): one row per trial, with
+    session fields repeated, and one row with blank trial fields for a session with no trials.
+    Fields follow RFC 4180: quoted when they contain a comma, quote, CR or LF, with quotes
+    doubled. Line endings are CRLF. Values are raw (ids and labels, outcome, confidence, ISO
+    times); there are no computed rates or intervals. Files are named
+    `mindsightquest-YYYY-MM-DD` in local time.
+56. **JSON export** is the stored envelope (pretty-printed) plus any backup copies. It parses
+    back to the same envelope.
+57. **How files are handed over.** In an installed app (`navigator.standalone` or
+    `display-mode: standalone`) where `navigator.canShare({files})` is true, export opens the
+    share sheet, because downloads from iOS home-screen apps are unreliable. Everywhere else it
+    downloads a Blob through a temporary link. Cancelling the share sheet is not an error. This
+    is narrower than "share where available": in a normal browser tab, downloading is the
+    expected behavior and avoids a share sheet on desktop.
+58. **Privacy copy.** No separate Settings screen. Progress has a "Your data" section saying
+    where data is stored (this browser, this device; no server, account or sync), plus the
+    durability note, export and delete. The Home footer says results stay on the device, can be
+    exported or deleted from Progress, and that only optional voice answering uses the
+    browser's speech service.
