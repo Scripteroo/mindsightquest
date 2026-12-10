@@ -71,3 +71,38 @@ accepted ones. Supersede them with a new entry instead.
 21. **Statistical test thresholds:** seeded-RNG χ² tests use α = 0.001 (deterministic, cannot
     flake); tests against the real crypto source use α = 1e-6 (≈ one spurious failure per
     million runs per test).
+
+## Phase 3a (2026-12-10)
+
+22. **Hash routing with a guarded Back button.** Routes carry only mode and session ids. While a
+    block is in progress, Back (or End session) opens a confirmation; confirming ends the block
+    early (Incomplete, locked trials only) and opens its results. The header has no navigation
+    links during an in-progress block, and `beforeunload` asks before a reload or close.
+23. **In-memory history and settings until Phase 4.** Progress says plainly that history is not
+    saved yet. Setup remembers the last mode level, protocol and trial count as defaults for the
+    visit. Notes, export, delete, clear-all and a Settings screen arrive with persistence.
+24. **Setup also offers mode selection** (SPEC: setup lets the user choose the mode), pre-filled
+    from the Home action.
+25. **Blind block end.** After the final lock the session screen shows only "Block complete";
+    targets appear on the results screen.
+26. **Answer controls.** Answers and Pass are toggle buttons (`aria-pressed`); tapping the
+    selected one clears it. Lock is disabled until something is selected. The selected state uses
+    a heavier border and a check mark as well as color. Confidence buttons are named
+    "Confidence 1"–"Confidence 5" so they never collide with Numbers answers.
+27. **Focus, not a live region.** Focus moves to the trial heading when a trial starts and to the
+    result heading after lock, so screen readers announce each step once. Phase 6 reviews this.
+28. **Session ids** come from `crypto.randomUUID()`, falling back to `randomId()` over a separate
+    crypto source. They never draw from the target source.
+29. **E2E target forcing** replaces `crypto.getRandomValues` with `page.addInitScript`. It touches
+    only the platform API, not app imports.
+30. **Color values** are Red #c62828, Orange #ef6c00, Yellow #f6c90e, Green #2e7d32,
+    Blue #1565c0, Purple #6a1b9a, Cyan #00acc1, Magenta #d81b60. Every answer also has its name
+    shown.
+31. **A Pass carries no confidence.** While Pass is selected the confidence picker stays visible
+    but is marked `aria-disabled` and ignores taps, with the note "Confidence isn't recorded for a
+    Pass." Selecting Pass clears any rating; switching back to an answer re-enables the picker
+    without restoring the earlier rating. The engine enforces this too: selecting Pass sets
+    confidence to null, and setting a rating while Pass is selected throws (decision 16), so a
+    locked Pass always has `confidence: null`.
+32. **The Numbers card on Home previews "0 1 2 … 9"** (accessible name "Digits 0 to 9") so the
+    row never suggests a smaller pool.

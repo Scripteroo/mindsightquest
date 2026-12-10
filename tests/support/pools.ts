@@ -1,8 +1,9 @@
 import type { PoolSnapshot, TargetDef } from '../../src/modes/types';
 
 /**
- * Test fixture pools with the SPEC's pool sizes. Real mode definitions arrive in Phase 3a;
- * the engine and scoring only depend on pool shape, so these fixtures are sufficient here.
+ * Fixture pools for engine and scoring tests, independent of the real mode data so those tests
+ * only depend on pool shape. tests/unit/modes/registry.test.ts checks that their ids and labels
+ * match src/modes.
  */
 const t = (id: string, label: string, hex?: string): TargetDef =>
   hex === undefined ? { id, label } : { id, label, hex };
