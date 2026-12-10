@@ -81,3 +81,21 @@ test('capture the audio and voice options at 375px', async ({ page }, testInfo) 
     animations: 'disabled',
   });
 });
+
+test('capture Colors Level 3 and Numbers sessions at 375 × 812 (no scrolling)', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Captured once, in Chromium');
+  await forceTargets(page, [0]);
+  await installSpeechFakes(page, { recognition: true });
+
+  for (const [file, options] of [
+    ['08-session-colors-l3', { mode: 'Colors', level: 'Level 3', protocol: 'Practice' }],
+    ['09-session-numbers', { mode: 'Numbers', protocol: 'Practice' }],
+  ] as const) {
+    await startSession(page, options);
+    // Viewport-only capture: exactly what is visible before any scrolling.
+    await expect(page.getByRole('button', { name: 'Lock answer' })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: shot(file), animations: 'disabled' });
+  }
+});

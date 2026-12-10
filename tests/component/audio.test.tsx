@@ -8,7 +8,7 @@ import {
 } from '../../src/audio/prompts';
 import { poolFor } from '../../src/modes/registry';
 import type { Protocol } from '../../src/session/types';
-import { VOICE_DISCLOSURE } from '../../src/ui/session-audio';
+import { VOICE_DISCLOSURE, VOICE_SHORT_NOTE } from '../../src/ui/session-audio';
 import {
   answer,
   clickButton,
@@ -59,8 +59,16 @@ function services(opts: { voices?: boolean; autoEnd?: boolean; recognition?: boo
   return { speech, rec, svc };
 }
 
-const pressed = (name: string | RegExp) =>
-  screen.getByRole('button', { name }).getAttribute('aria-pressed');
+const AUDIO = /^Audio prompt: (On|Off)$/;
+const VOICE = /^Voice answering: (On|Off)$/;
+
+/** The toggle's state is in its text ("…: On"/"…: Off") and in aria-pressed. */
+function expectToggle(label: 'Audio prompt' | 'Voice answering', on: boolean) {
+  expect(screen.getByRole('button', { name: `${label}: ${on ? 'On' : 'Off'}` })).toHaveAttribute(
+    'aria-pressed',
+    String(on),
+  );
+}
 
 const answerButton = (label: string) =>
   within(screen.getByRole('group', { name: /^Your answer/ })).getByRole('button', {
@@ -94,8 +102,8 @@ describe.each(PROTOCOLS)('spoken concealment (%s)', (protocol) => {
       setConfidence(3);
       rec.hear('pass');
       dom.push(observable());
-      clickButton('Audio prompt');
-      clickButton('Audio prompt');
+      clickButton(AUDIO);
+      clickButton(AUDIO);
       dom.push(observable());
       return { dom, log: speech.log.map((e) => ({ ...e })) };
     }
@@ -260,10 +268,10 @@ describe('replay and audio toggle', () => {
   it('turning audio off stops speech and silences prompts; the text prompt stays', () => {
     const { speech, svc } = services({ recognition: false });
     startSession(filler(10), opts, svc);
-    expect(pressed('Audio prompt')).toBe('true');
+    expectToggle('Audio prompt', true);
     const cancels = speech.cancels;
-    clickButton('Audio prompt');
-    expect(pressed('Audio prompt')).toBe('false');
+    clickButton(AUDIO);
+    expectToggle('Audio prompt', false);
     expect(speech.cancels).toBeGreaterThan(cancels);
 
     answer('Red');
@@ -276,17 +284,32 @@ describe('replay and audio toggle', () => {
     clickButton('Replay');
     expect(speech.spoken).toEqual([PROMPT_TEXT, PROMPT_TEXT]);
 
-    clickButton('Audio prompt');
+    clickButton(AUDIO);
     answer('Red');
     lock();
     expect(speech.spoken.at(-1)).toBe('Target: Red. Match.');
+  });
+
+  it('toggles state their status in text; the dot is decorative', () => {
+    const { svc } = services();
+    startSession(filler(10), opts, svc);
+    expectToggle('Audio prompt', true);
+    expectToggle('Voice answering', false);
+    clickButton(AUDIO);
+    clickButton(VOICE);
+    expectToggle('Audio prompt', false);
+    expectToggle('Voice answering', true);
+    for (const name of ['Audio prompt: Off', 'Voice answering: On']) {
+      const button = screen.getByRole('button', { name });
+      expect(button.querySelector('.chip__dot')).toHaveAttribute('aria-hidden', 'true');
+    }
   });
 
   it('starts silent when "Read the prompt aloud" is unchecked in Setup', () => {
     const { speech, svc } = services({ recognition: false });
     startSession(filler(10), { ...opts, audio: false }, svc);
     expect(speech.spoken).toEqual([]);
-    expect(pressed('Audio prompt')).toBe('false');
+    expectToggle('Audio prompt', false);
     expect(screen.getByText(PROMPT_TEXT)).toBeVisible();
     answer('Red');
     lock();
@@ -331,7 +354,7 @@ describe('without a voice or without support', () => {
     cleanup();
 
     startSession(filler(10), opts, { speech: null, recognition: null });
-    expect(screen.queryByRole('group', { name: 'Audio and voice' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Audio' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Replay' })).toBeNull();
     expect(screen.getByText(PROMPT_TEXT)).toBeVisible();
     answer('Star');
@@ -347,7 +370,7 @@ describe('without a voice or without support', () => {
     cleanup();
 
     startSession(filler(10), opts, svc);
-    expect(screen.queryByRole('button', { name: 'Voice answering' })).toBeNull();
+    expect(screen.queryByRole('button', { name: VOICE })).toBeNull();
     expect(document.body.textContent).not.toContain('speech recognition');
   });
 });
@@ -384,12 +407,12 @@ describe('voice answering opt-in', () => {
     const { rec, svc } = services();
     startSession(filler(10), opts, svc);
     expect(rec.starts).toBe(0);
-    clickButton('Voice answering');
-    expect(pressed('Voice answering')).toBe('true');
+    clickButton(VOICE);
+    expectToggle('Voice answering', true);
     expect(rec.listening).toBe(true);
-    clickButton('Voice answering');
+    clickButton(VOICE);
     expect(rec.listening).toBe(false);
-    clickButton('Voice answering');
+    clickButton(VOICE);
     expect(rec.listening).toBe(true);
     clickButton('End session');
     inDialog('End session');
@@ -407,17 +430,24 @@ describe('voice answering opt-in', () => {
     }
     cleanup();
 
+    // In the session: one short line describes the toggle; the full text is under "Details".
     startSession(filler(10), opts, svc);
-    expect(screen.getByRole('button', { name: 'Voice answering' })).toHaveAccessibleDescription(
-      VOICE_DISCLOSURE,
-    );
+    const toggle = screen.getByRole('button', { name: 'Voice answering: Off' });
+    expect(toggle).toHaveAccessibleDescription(VOICE_SHORT_NOTE);
+    expect(VOICE_SHORT_NOTE).toBe("Uses your browser's speech service; may need internet.");
+    const details = screen.getByText('Details').closest('details');
+    expect(details).not.toBeNull();
+    expect(details?.open).toBe(false);
+    expect(details?.textContent).toContain(VOICE_DISCLOSURE);
+    // The full disclosure appears only inside Details on the session screen.
+    expect(screen.getByText(VOICE_DISCLOSURE).closest('details')).toBe(details);
   });
 
   it('a blocked microphone turns voice answering off with a message; buttons still work', () => {
     const { rec, svc } = services();
     startSession(filler(10), { ...opts, voice: true }, svc);
     rec.fail('not-allowed');
-    expect(pressed('Voice answering')).toBe('false');
+    expectToggle('Voice answering', false);
     expect(screen.getByText(/Microphone access was blocked/)).toBeVisible();
     answer('Green');
     lock();

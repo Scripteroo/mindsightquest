@@ -129,11 +129,16 @@ accepted ones. Supersede them with a new entry instead.
     the browser's microphone prompt) starts when the session starts with voice on, or when the
     user turns on the in-session "Voice answering" toggle. It stops when the toggle is turned
     off, when the block ends and when the session screen is left.
-38. **Disclosure.** Next to the Setup checkbox (as its description) and next to the in-session
-    toggle while it is off: "Uses your browser's speech recognition, which may send your voice to
-    a remote service and needs an internet connection. It doesn't work offline or while the
-    screen is locked. The microphone is used only while voice answering is on." While voice is
-    on, that spot shows the voice status line instead.
+38. **Disclosure and placement.** Setup shows the full disclosure as the voice checkbox's
+    description: "Uses your browser's speech recognition, which may send your voice to a remote
+    service and needs an internet connection. It doesn't work offline or while the screen is
+    locked. The microphone is used only while voice answering is on." On the session screen,
+    the "Voice answering: On/Off" toggle is described by one short line, "Uses your browser's
+    speech service; may need internet.", followed by a native `<details>` ("Details") holding
+    the full text. While voice is on, the status line takes that spot. Audio prompt and Replay
+    sit in one row above the prompt; the voice block sits below the answer form. Together with
+    a four-column grid for the eight-color pool and tighter spacing, this keeps "Lock answer"
+    on screen without scrolling at 375 × 812 for Colors Level 3 and Numbers (checked in e2e).
 39. **Recognition grammar.** Only the active pool's labels, "pass" and "lock" are recognized, as
     whole words, case- and punctuation-insensitive. Single-digit labels also match their English
     word ("seven" → 7). An utterance with exactly one answer (or "pass") selects it, even if
@@ -157,4 +162,6 @@ accepted ones. Supersede them with a new entry instead.
 43. **The selected-answer check mark is not announced.** It is a real `<span aria-hidden="true">`
     rather than CSS `::before` content, which Chromium and WebKit include in accessible names.
     A selected button's accessible name is just its label ("Wavy lines"), and `aria-pressed`
-    conveys the state (refines decision 26).
+    conveys the state (refines decision 26). In answer tiles the mark sits in the top corner so
+    selecting never re-wraps a label; the Pass button keeps it inline. The audio and voice
+    toggles state "On"/"Off" in their text; their ●/○ dot is likewise `aria-hidden`.

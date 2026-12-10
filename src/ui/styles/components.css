@@ -424,6 +424,7 @@
 }
 
 .session-progress {
+  display: block;
   width: 100%;
   height: 0.5rem;
   appearance: none;
@@ -450,8 +451,16 @@
   margin-top: var(--space-3);
 }
 
-.audio-controls p {
+.audio-controls p,
+.voice-controls p {
   margin: var(--space-2) 0 0;
+}
+
+/* Voice answering sits below the answer form (decision 38). */
+.voice-controls {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
 }
 
 .audio-controls__row {
@@ -481,18 +490,27 @@
   background: var(--color-chartreuse-soft);
 }
 
-/* On/off state is shown by a mark and border too, not by color alone. */
-.chip[aria-pressed]::before {
-  content: '○';
-}
-
+/* On/off state is shown in text ("On"/"Off"), a mark and the border, not by color alone. */
 .chip[aria-pressed='true'] {
   border-color: var(--color-forest);
   background: var(--color-chartreuse);
 }
 
-.chip[aria-pressed='true']::before {
-  content: '●';
+/* The full voice disclosure, collapsed under the one-line note; summary keeps its native marker. */
+.voice-details summary {
+  padding: 0.75rem 0;
+  color: var(--color-terracotta-deep);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voice-details p {
+  margin: 0;
+}
+
+.chip__dot {
+  line-height: 1;
 }
 
 .chip:disabled {
@@ -512,7 +530,7 @@
 .prompt {
   font-family: var(--font-serif);
   font-size: 1.25rem;
-  margin: var(--space-4) 0;
+  margin: var(--space-3) 0 0;
 }
 
 .response {
@@ -538,7 +556,18 @@
   grid-template-columns: repeat(5, 1fr);
 }
 
+/* Eight colors: two rows of four, so the whole form fits a small phone screen. */
+.answer-grid--swatch.answer-grid--n8 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.answer-grid--n8 .answer {
+  padding: var(--space-2) var(--space-1);
+  font-size: 0.9375rem;
+}
+
 .answer {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -568,6 +597,14 @@
 
 .answer__check {
   font-weight: 700;
+}
+
+/* In tiles the mark sits in the corner, so selecting never re-wraps a label. */
+.answer-grid .answer__check {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-2);
+  line-height: 1.2;
 }
 
 .answer--pass {

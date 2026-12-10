@@ -10,6 +10,9 @@ export const VOICE_DISCLOSURE =
   "needs an internet connection. It doesn't work offline or while the screen is locked. The " +
   'microphone is used only while voice answering is on.';
 
+/** Short form shown beside the in-session toggle; the full text sits in a "Details" disclosure. */
+export const VOICE_SHORT_NOTE = "Uses your browser's speech service; may need internet.";
+
 export const VOICE_HOW_TO = 'Say an answer or "pass", then say "lock".';
 
 export interface Announcement {

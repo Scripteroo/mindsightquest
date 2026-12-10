@@ -121,11 +121,10 @@ test('without SpeechRecognition the voice option is hidden; audio can be switche
   await page.getByRole('checkbox', { name: /Read the prompt aloud/ }).uncheck();
   await start(page);
 
-  await expect(page.getByRole('button', { name: 'Voice answering' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Audio prompt' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  await expect(page.getByRole('button', { name: /^Voice answering/ })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Audio prompt: Off', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByText(PROMPT)).toBeVisible();
   await answer(page, '0');
   await lock(page);
@@ -136,4 +135,61 @@ test('without SpeechRecognition the voice option is hidden; audio can be switche
   await expect
     .poll(async () => (await spokenLog(page)).map((e) => e.text))
     .toEqual(['Target: 0. Match.']);
+});
+
+test('toggles are named by their text and state, without the decorative dot', async ({ page }) => {
+  await forceTargets(page, [0]);
+  await installSpeechFakes(page, { recognition: true });
+  await openSetup(page, 'Colors');
+  await start(page);
+  const audio = page.getByRole('button', { name: /^Audio prompt:/ });
+  const voice = page.getByRole('button', { name: /^Voice answering:/ });
+  await expect(audio).toHaveAccessibleName('Audio prompt: On');
+  await expect(audio).toHaveAttribute('aria-pressed', 'true');
+  await expect(voice).toHaveAccessibleName('Voice answering: Off');
+  await expect(voice).toHaveAccessibleDescription(
+    "Uses your browser's speech service; may need internet.",
+  );
+  await audio.click();
+  await voice.click();
+  await expect(audio).toHaveAccessibleName('Audio prompt: Off');
+  await expect(audio).toHaveAttribute('aria-pressed', 'false');
+  await expect(voice).toHaveAccessibleName('Voice answering: On');
+  await expect(voice).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the full voice disclosure is one tap away under Details', async ({ page }) => {
+  await forceTargets(page, [0]);
+  await installSpeechFakes(page, { recognition: true });
+  await openSetup(page, 'Colors');
+  await start(page);
+  const full = page.getByText(/may send your voice to a remote service/);
+  await expect(full).toBeHidden(); // collapsed by default
+  await page.getByText('Details', { exact: true }).click();
+  await expect(full).toBeVisible();
+});
+
+test.describe('small screen (375 × 812)', () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  for (const c of [
+    { mode: 'Colors', level: 'Level 3', first: 'Red' },
+    { mode: 'Numbers', level: undefined, first: '7' },
+  ] as const) {
+    test(`"Lock answer" is visible without scrolling — ${c.mode}${c.level === undefined ? '' : ` ${c.level}`}`, async ({
+      page,
+    }) => {
+      await forceTargets(page, [0]);
+      await installSpeechFakes(page, { recognition: true });
+      await openSetup(page, c.mode);
+      if (c.level !== undefined) await page.getByRole('radio', { name: /^Level 3/ }).check();
+      await start(page);
+      const lockButton = page.getByRole('button', { name: 'Lock answer' });
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await expect(lockButton).toBeInViewport({ ratio: 1 });
+      await answer(page, c.first); // selecting must not push it off screen
+      await expect(lockButton).toBeEnabled();
+      await expect(lockButton).toBeInViewport({ ratio: 1 });
+    });
+  }
 });

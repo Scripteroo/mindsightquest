@@ -22,6 +22,7 @@ import {
 import {
   VOICE_DISCLOSURE,
   VOICE_HOW_TO,
+  VOICE_SHORT_NOTE,
   useSessionSpeech,
   useVoiceListener,
   voiceErrorText,
@@ -151,21 +152,24 @@ export function Session({ view, actions, audio }: Props) {
         aria-label={`${String(view.lockedCount)} of ${String(view.plannedTrials)} trials locked`}
       />
 
-      {view.status === 'in-progress' && (
-        <AudioControls
-          audio={audio}
-          hasVoice={speech.hasVoice}
-          onReplay={speech.replay}
-          voiceStatus={voiceStatus}
-          onVoiceToggle={(on) => {
-            setVoiceStatus(VOICE_HOW_TO);
-            audio.setVoiceOn(on);
-          }}
-        />
+      {view.status === 'in-progress' && audio.speech !== null && (
+        <AudioControls audio={audio} hasVoice={speech.hasVoice} onReplay={speech.replay} />
       )}
 
       {current !== null && (
         <TrialPanel view={view} current={current} blockDone={blockDone} actions={actions} />
+      )}
+
+      {/* Below the answer form, so "Lock answer" stays on a small screen without scrolling. */}
+      {view.status === 'in-progress' && audio.recognition !== null && (
+        <VoiceControls
+          on={audio.voiceOn}
+          status={voiceStatus}
+          onToggle={(on) => {
+            setVoiceStatus(VOICE_HOW_TO);
+            audio.setVoiceOn(on);
+          }}
+        />
       )}
     </section>
   );
@@ -258,7 +262,9 @@ function ResponseForm({
 
       <fieldset class="answer-group">
         <legend>Your answer</legend>
-        <div class={`answer-grid answer-grid--${display}`}>
+        <div
+          class={`answer-grid answer-grid--${display} answer-grid--n${String(pool.targets.length)}`}
+        >
           {pool.targets.map((t) => {
             const selected = isSelected(t.id);
             return (
@@ -385,67 +391,93 @@ function Reveal({
   );
 }
 
+/** Visual on/off mark; hidden from assistive tech, which gets the state from the text and aria-pressed. */
+function ToggleDot({ on }: { on: boolean }) {
+  return (
+    <span class="chip__dot" aria-hidden="true">
+      {on ? '●' : '○'}
+    </span>
+  );
+}
+
+/** Audio prompt on/off and Replay. Shown only when the browser can speak. */
 function AudioControls({
   audio,
   hasVoice,
   onReplay,
-  voiceStatus,
-  onVoiceToggle,
 }: {
   audio: SessionAudio;
   hasVoice: boolean;
   onReplay: () => void;
-  voiceStatus: string;
-  onVoiceToggle: (on: boolean) => void;
 }) {
-  if (audio.speech === null && audio.recognition === null) return null;
   return (
     <div class="audio-controls">
-      <div class="audio-controls__row" role="group" aria-label="Audio and voice">
-        {audio.speech !== null && (
-          <>
-            <button
-              type="button"
-              class="chip"
-              aria-pressed={audio.audioOn}
-              onClick={() => {
-                audio.setAudioOn(!audio.audioOn);
-              }}
-            >
-              Audio prompt
-            </button>
-            <button type="button" class="chip" disabled={!hasVoice} onClick={onReplay}>
-              Replay
-            </button>
-          </>
-        )}
-        {audio.recognition !== null && (
-          <button
-            type="button"
-            class="chip"
-            aria-pressed={audio.voiceOn}
-            aria-describedby="voice-note"
-            onClick={() => {
-              onVoiceToggle(!audio.voiceOn);
-            }}
-          >
-            Voice answering
-          </button>
-        )}
+      <div class="audio-controls__row" role="group" aria-label="Audio">
+        <button
+          type="button"
+          class="chip"
+          aria-pressed={audio.audioOn}
+          onClick={() => {
+            audio.setAudioOn(!audio.audioOn);
+          }}
+        >
+          <ToggleDot on={audio.audioOn} />
+          Audio prompt: {audio.audioOn ? 'On' : 'Off'}
+        </button>
+        <button type="button" class="chip" disabled={!hasVoice} onClick={onReplay}>
+          Replay
+        </button>
       </div>
-      {audio.speech !== null && !hasVoice && (
+      {!hasVoice && (
         <p class="hint">No speech voice is available on this device, so the prompt is text only.</p>
       )}
-      {audio.recognition !== null &&
-        (audio.voiceOn ? (
-          <p id="voice-note" class="voice-status" role="status">
-            {voiceStatus}
-          </p>
-        ) : (
+    </div>
+  );
+}
+
+/**
+ * Voice answering on/off. Off: a one-line note plus the full disclosure under "Details".
+ * On: the voice status line (a live region).
+ */
+function VoiceControls({
+  on,
+  status,
+  onToggle,
+}: {
+  on: boolean;
+  status: string;
+  onToggle: (on: boolean) => void;
+}) {
+  return (
+    <div class="voice-controls">
+      <button
+        type="button"
+        class="chip"
+        aria-pressed={on}
+        aria-describedby="voice-note"
+        onClick={() => {
+          onToggle(!on);
+        }}
+      >
+        <ToggleDot on={on} />
+        Voice answering: {on ? 'On' : 'Off'}
+      </button>
+      {on ? (
+        <p id="voice-note" class="voice-status" role="status">
+          {status}
+        </p>
+      ) : (
+        <>
+          {status !== VOICE_HOW_TO && <p class="hint">{status}</p>}
           <p id="voice-note" class="hint">
-            {voiceStatus === VOICE_HOW_TO ? VOICE_DISCLOSURE : voiceStatus}
+            {VOICE_SHORT_NOTE}
           </p>
-        ))}
+          <details class="voice-details">
+            <summary>Details</summary>
+            <p class="hint">{VOICE_DISCLOSURE}</p>
+          </details>
+        </>
+      )}
     </div>
   );
 }
