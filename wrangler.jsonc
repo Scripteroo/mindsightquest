@@ -1,0 +1,15 @@
+// Cloudflare Workers, static assets only: no Worker script. Workers Builds deploys from main
+// with build command `npm run build` and deploy command `npx wrangler deploy`.
+// Routes are hash-based (#/…), so every navigation requests `/` and no SPA fallback is needed:
+// unknown paths return 404 (the default `not_found_handling: "none"`).
+// Response headers live in public/_headers, which Vite copies into dist/.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "mindsightquest",
+  "compatibility_date": "2026-12-10",
+  // No Wrangler usage telemetry from local runs or Workers Builds.
+  "send_metrics": false,
+  "assets": {
+    "directory": "./dist",
+  },
+}

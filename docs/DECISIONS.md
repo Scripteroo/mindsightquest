@@ -450,3 +450,39 @@ accepted ones. Supersede them with a new entry instead.
     - Verification was automated only. No session was run with a real screen reader
       (VoiceOver, TalkBack, NVDA, JAWS), with Windows High Contrast, or with real browser
       text-size settings on a device.
+
+## Cloudflare deployment (2026-12-10)
+
+78. **Hosting: Cloudflare Workers static assets.** Workers Builds deploys `main` with build
+    command `npm run build` and deploy command `npx wrangler deploy`. `wrangler.jsonc` serves
+    `./dist` and has no Worker script. `wrangler` is a pinned dev dependency (4.173.1), so
+    `npx` runs the locked version. This change adds configuration only. Nothing was
+    deployed from this repository (SPEC: "Do not publish or deploy the site").
+79. **No SPA fallback.** Routes are hash-based, so every navigation requests `/`. Unknown paths
+    return 404 (`not_found_handling` stays at its default, `none`). Cloudflare's default
+    `html_handling` redirects `/index.html` to `/` (307). The service worker's precache
+    fetch of `index.html` follows that redirect and stores the page. A check against
+    `wrangler dev` confirmed it: the worker installed, and an offline reload served the app.
+80. **Headers in `public/_headers`.**
+    - `/`, `/index.html`, `/sw.js` and `/manifest.webmanifest` are `no-cache`.
+    - `/assets/*` is cached for a year as `immutable`.
+    - Other files keep Cloudflare's default, `public, max-age=0, must-revalidate`.
+    - There is no `/registerSW.js` rule: `injectRegister: false` means the file is never
+      built (an e2e test asserts this).
+    - The Permissions-Policy allows the microphone for this origin only, for voice answering.
+81. **CSP: only the site's own origin.**
+    - The policy is `default-src 'self'` plus `object-src 'none'`, `base-uri 'self'`,
+      `form-action 'self'` and `frame-ancestors 'none'`. It has no `'unsafe-inline'` and no
+      `'unsafe-eval'`, because the build needs neither.
+    - `index.html` has no inline script or style.
+    - Preact writes inline styles through the CSSOM (`element.style`), which CSP does not
+      restrict.
+    - The bundle has no `eval` or `new Function`.
+    - Its only fetches are same-origin: the modulepreload polyfill and the connectivity HEAD
+      request.
+    - Speech recognition's audio path belongs to the browser and is outside page CSP.
+    - `e2e/deploy.spec.ts` runs every tour segment in Chromium and WebKit under the built
+      headers and fails on any violation.
+    - If a Cloudflare zone feature that injects scripts is enabled later (Web Analytics,
+      Rocket Loader, email obfuscation), the CSP will block it. That is intended: the app has
+      no analytics.

@@ -40,17 +40,39 @@ The end-to-end tests use Playwright. Install its browsers once with
 
 ## Deploy
 
-The production build is static files. You need no server code, and no rewrites because routes
-are hash-based.
+The app is hosted on **Cloudflare Workers** as static assets, with no Worker script.
+[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) deploys every push to
+`main`:
 
-1. Run `npm run build`.
-2. Upload the contents of `dist/` to any static host, at any path. Asset URLs are relative.
-3. Serve the site over **HTTPS**. Service workers and installation require it; only
-   `localhost` is exempt.
-4. Use these cache headers, so updates are found:
-   - `sw.js` and `index.html`: `Cache-Control: no-cache`
-   - `assets/*`: can be cached long-term, because the file names contain content hashes
-5. Serve `manifest.webmanifest` as `application/manifest+json`.
+| Setting        | Value                                                                |
+| -------------- | -------------------------------------------------------------------- |
+| Build command  | `npm run build`                                                      |
+| Deploy command | `npx wrangler deploy` (runs the `wrangler` pinned in `package.json`) |
+| Node version   | 24, from `.nvmrc`                                                    |
+
+`wrangler.jsonc` names the Worker `mindsightquest` and serves `./dist`. Routes are hash-based
+(`#/…`), so every page loads from `/`. The app needs no SPA fallback, and unknown paths
+return 404. To check the configuration without logging in, run `npm run build`, then
+`npx wrangler deploy --dry-run`.
+
+`public/_headers` is copied into `dist/`. Cloudflare applies it to responses and does not serve
+the file itself:
+
+- `/`, `/index.html`, `/sw.js` and `/manifest.webmanifest` get `Cache-Control: no-cache`, so a
+  new deployment is found.
+- `/assets/*` gets `Cache-Control: public, max-age=31536000, immutable`. Those file names
+  contain content hashes.
+- Every response gets `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, a
+  `Permissions-Policy` that allows only the microphone (for voice answering), and a Content
+  Security Policy that allows only the site's own origin (`'self'`). The build has no inline
+  scripts or styles.
+
+`e2e/deploy.spec.ts` checks these rules against the build and runs the whole app under them.
+
+The build also works on any other static host, at any path, because asset URLs are relative.
+Serve it over **HTTPS**, because service workers and installation require it (only `localhost`
+is exempt). Use the same cache headers, and serve `manifest.webmanifest` as
+`application/manifest+json`.
 
 After the first visit, the app works offline. A new deployment is picked up in the background
 and applied only when no session is open.

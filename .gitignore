@@ -9,6 +9,9 @@ node_modules/
 dist/
 dev-dist/
 
+# Wrangler local state (wrangler dev)
+.wrangler/
+
 # Test output
 coverage/
 playwright-report/

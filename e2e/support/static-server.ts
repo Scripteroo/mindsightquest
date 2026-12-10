@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize } from 'node:path';
+import { headersFor, readHeaders } from './headers';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -21,13 +22,30 @@ export interface StaticServer {
   readonly close: () => Promise<void>;
 }
 
+export interface ServeOptions {
+  /**
+   * Send the headers from `<root>/_headers` as Cloudflare does (CSP, cache rules, …), over its
+   * default `Cache-Control: public, max-age=0, must-revalidate`. Otherwise every response is
+   * `no-cache`.
+   */
+  readonly applyHeaders?: boolean;
+}
+
 /**
  * A private copy of the production build on its own origin (so its service worker is separate
  * from the shared preview server's). Tests use it to "deploy" a new sw.js without affecting
  * other tests running in parallel.
  */
-export async function serveBuild(root = 'dist'): Promise<StaticServer> {
+export async function serveBuild(root = 'dist', options: ServeOptions = {}): Promise<StaticServer> {
   const overrides = new Map<string, (original: string) => string>();
+  const rules = options.applyHeaders === true ? readHeaders(root) : null;
+  const extraHeaders = (pathname: string): Record<string, string> =>
+    rules === null
+      ? { 'Cache-Control': 'no-cache' }
+      : {
+          'cache-control': 'public, max-age=0, must-revalidate',
+          ...headersFor(rules, pathname),
+        };
   const server = createServer((req, res) => {
     void (async () => {
       const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
@@ -42,7 +60,7 @@ export async function serveBuild(root = 'dist'): Promise<StaticServer> {
         if (transform !== undefined) body = transform(body.toString('utf8'));
         res.writeHead(200, {
           'Content-Type': TYPES[extname(rel)] ?? 'application/octet-stream',
-          'Cache-Control': 'no-cache',
+          ...extraHeaders(pathname),
         });
         res.end(req.method === 'HEAD' ? undefined : body);
       } catch {
