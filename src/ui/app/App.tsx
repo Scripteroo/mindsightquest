@@ -10,6 +10,8 @@ import {
   type StorageManagerLike,
 } from '../../persistence/durability';
 import { sessionsToCsv } from '../../persistence/export';
+import type { PwaServices } from '../../pwa/register';
+import type { UpdateState } from '../../pwa/update-controller';
 import { SessionStore, type StoreSnapshot, type WriteResult } from '../../persistence/store';
 import type { RandomSource } from '../../rng/random-source';
 import { createSession, type SessionEngine } from '../../session/engine';
@@ -47,9 +49,34 @@ export interface AppProps {
   readonly recognition?: RecognitionCtor | null;
   /** Ignore recognition results while (and this long after) the app speaks. */
   readonly echoGuardMs?: number;
+  /** Service worker updates, connectivity and display mode; null/omitted outside a browser PWA. */
+  readonly pwa?: PwaServices | null;
 }
 
 const DEFAULT_ECHO_GUARD_MS = 600;
+
+export const OFFLINE_BANNER = 'No network — using cached content.';
+
+/** Screens where no session is open, so an update may be offered (and applied on tap). */
+const UPDATE_ROUTES: ReadonlySet<Route['name']> = new Set(['home', 'progress', 'results']);
+
+/** Re-renders when an external store (connectivity, update controller) changes. */
+function useExternal<T>(
+  source: { readonly subscribe: (listener: () => void) => () => void } | undefined,
+  read: () => T,
+  fallback: T,
+): T {
+  const [value, setValue] = useState<T>(() => (source === undefined ? fallback : read()));
+  useEffect(() => {
+    if (source === undefined) return undefined;
+    setValue(read());
+    return source.subscribe(() => {
+      setValue(read());
+    });
+    // `read` only reads `source`, so `source` alone decides when to resubscribe.
+  }, [source]);
+  return value;
+}
 
 interface Active {
   readonly engine: SessionEngine;
@@ -90,6 +117,7 @@ export function App({
   speech = null,
   recognition = null,
   echoGuardMs = DEFAULT_ECHO_GUARD_MS,
+  pwa = null,
 }: AppProps) {
   const [store] = useState(
     () => new SessionStore(storage, { appVersion, now: now ?? (() => new Date()) }),
@@ -113,6 +141,18 @@ export function App({
   activeRef.current = active;
 
   const inProgress = active?.view.status === 'in-progress';
+  // A session screen is open (in progress, or finished but its results not yet opened).
+  const sessionOpen = active !== null;
+
+  const connectivity = pwa?.connectivity;
+  const updates = pwa?.updates;
+  const online = useExternal(connectivity, () => connectivity?.online() ?? true, true);
+  const updateState = useExternal<UpdateState>(updates, () => updates?.state() ?? 'none', 'none');
+
+  // Updates never activate (or reload the page) while a session is open.
+  useEffect(() => {
+    updates?.setBusy(sessionOpen);
+  }, [updates, sessionOpen]);
 
   const navigate = useCallback((to: Route, options?: { replace?: boolean }) => {
     const hash = routeHash(to);
@@ -312,7 +352,7 @@ export function App({
   let screen: preact.JSX.Element;
   switch (route.name) {
     case 'home':
-      screen = <Home navigate={navigate} />;
+      screen = <Home navigate={navigate} showInstallHelp={pwa?.standalone !== true} />;
       break;
     case 'setup':
       screen =
@@ -326,6 +366,7 @@ export function App({
             canStart={rng !== null}
             speechSupported={speech !== null}
             voiceSupported={recognition !== null}
+            online={online}
             onStart={startSession}
           />
         );
@@ -351,6 +392,7 @@ export function App({
               },
               paused: confirmingEnd,
               echoGuardMs,
+              online,
             }}
           />
         );
@@ -425,13 +467,41 @@ export function App({
             <Link to={HOME} navigate={navigate} class="site-header__brand">
               MindSightQuest
             </Link>
-            <Link to={{ name: 'progress' }} navigate={navigate} class="site-header__link">
+            <Link
+              to={{ name: 'progress' }}
+              navigate={navigate}
+              class="site-header__link"
+              current={route.name === 'progress'}
+            >
               Progress
             </Link>
           </>
         )}
       </header>
       <main id="main" class="page" tabIndex={-1} inert={modal}>
+        {/* Always present, so the banner is announced when it appears. */}
+        <div class="net-status" aria-live="polite">
+          {!online && <p class="offline-banner">{OFFLINE_BANNER}</p>}
+        </div>
+        {updates !== undefined &&
+          updateState === 'ready' &&
+          !sessionOpen &&
+          UPDATE_ROUTES.has(route.name) && (
+            <div class="update-notice">
+              <p class="update-notice__text">
+                <strong>Update ready.</strong> Your history stays on this device.
+              </p>
+              <button
+                type="button"
+                class="button button--secondary update-notice__button"
+                onClick={() => {
+                  updates.apply();
+                }}
+              >
+                Update now
+              </button>
+            </div>
+          )}
         {screen}
       </main>
       {confirmingEnd && inProgress && (

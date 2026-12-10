@@ -57,7 +57,7 @@ describe('history on the device', () => {
     reopen(storage);
     expect(heading1()).toHaveTextContent('Progress');
     expect(historyItems()).toHaveLength(1);
-    expect(historyItems()[0]).toHaveTextContent('10 of 10 matched (100%)');
+    expect(historyItems()[0]).toHaveTextContent('10 matches / 10 answered (100%)');
     fireEvent.click(must(historyItems()[0], 'history item'));
     expect(heading1()).toHaveTextContent('Results');
     expect(screen.getByText('Saved on this device.')).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe('history on the device', () => {
     ).toBeInTheDocument();
     expect(historyItems()).toHaveLength(1);
     expect(historyItems()[0]).toHaveTextContent('Incomplete');
-    expect(historyItems()[0]).toHaveTextContent('1 of 2 matched');
+    expect(historyItems()[0]).toHaveTextContent('1 match / 2 answered');
     fireEvent.click(must(historyItems()[0], 'history item'));
     expect(screen.getByText(/ended after 2 of 10 planned trials/)).toBeInTheDocument();
     const rows = within(screen.getByRole('region', { name: 'Trial by trial' })).getAllByRole('row');

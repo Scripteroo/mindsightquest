@@ -7,6 +7,27 @@ import { percent } from '../format';
 
 interface Props {
   readonly navigate: (route: Route) => void;
+  /** False when already running as an installed app. */
+  readonly showInstallHelp?: boolean;
+}
+
+/** "A → B", read by screen readers as "A, then B". */
+function Steps({ steps }: { steps: readonly string[] }) {
+  return (
+    <>
+      {steps.map((step, i) => (
+        <span key={step}>
+          {i > 0 && (
+            <>
+              <span aria-hidden="true"> → </span>
+              <span class="visually-hidden">, then </span>
+            </>
+          )}
+          {step}
+        </span>
+      ))}
+    </>
+  );
 }
 
 function baselineSummary(mode: ModeDefinition): string {
@@ -47,7 +68,7 @@ function FacePreview({ mode }: { mode: ModeDefinition }) {
   );
 }
 
-export function Home({ navigate }: Props) {
+export function Home({ navigate, showInstallHelp = true }: Props) {
   return (
     <>
       <h1 class="home-title">MindSightQuest</h1>
@@ -70,6 +91,24 @@ export function Home({ navigate }: Props) {
           ))}
         </ul>
       </nav>
+
+      {showInstallHelp && (
+        <section class="install-help" aria-labelledby="install-heading">
+          <h2 id="install-heading">Install</h2>
+          <p>Add MindSightQuest to your home screen from your browser:</p>
+          <ul>
+            <li>
+              <strong>iPhone or iPad (Safari):</strong>{' '}
+              <Steps steps={['Share', 'Add to Home Screen']} />
+            </li>
+            <li>
+              <strong>Android:</strong> <Steps steps={['browser menu', 'Install']} /> (or Add to
+              Home screen)
+            </li>
+          </ul>
+          <p class="hint">Menu names vary by browser and version.</p>
+        </section>
+      )}
 
       <section class="privacy" aria-labelledby="privacy-heading">
         <h2 id="privacy-heading">Privacy</h2>

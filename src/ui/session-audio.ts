@@ -13,6 +13,9 @@ export const VOICE_DISCLOSURE =
 /** Short form shown beside the in-session toggle; the full text sits in a "Details" disclosure. */
 export const VOICE_SHORT_NOTE = "Uses your browser's speech service; may need internet.";
 
+/** Next to voice controls while the device is offline; manual answers keep working. */
+export const VOICE_OFFLINE_NOTE = 'Needs a connection — you can still answer with the buttons.';
+
 export const VOICE_HOW_TO = 'Say an answer or "pass", then say "lock".';
 
 export interface Announcement {

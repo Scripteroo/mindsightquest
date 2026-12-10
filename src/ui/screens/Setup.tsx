@@ -4,7 +4,7 @@ import type { Protocol } from '../../session/types';
 import { TRIAL_COUNT_OPTIONS, type Settings, type SetupChoices } from '../app/settings';
 import { TargetFace } from '../components/TargetFace';
 import { baselineText } from '../format';
-import { VOICE_DISCLOSURE } from '../session-audio';
+import { VOICE_DISCLOSURE, VOICE_OFFLINE_NOTE } from '../session-audio';
 
 interface Props {
   readonly initialModeId: string;
@@ -15,6 +15,8 @@ interface Props {
   readonly speechSupported: boolean;
   /** SpeechRecognition exists; when false the voice option is not shown at all. */
   readonly voiceSupported: boolean;
+  /** False while offline: voice answering says it needs a connection. */
+  readonly online?: boolean;
   readonly onStart: (choices: SetupChoices) => void;
 }
 
@@ -45,6 +47,7 @@ export function Setup({
   canStart,
   speechSupported,
   voiceSupported,
+  online = true,
   onStart,
 }: Props) {
   const [modeId, setModeId] = useState(initialModeId);
@@ -219,12 +222,17 @@ export function Setup({
                   type="checkbox"
                   name="voice-answering"
                   checked={voiceAnswering}
-                  aria-describedby="voice-disclosure"
+                  aria-describedby={online ? 'voice-disclosure' : 'voice-offline voice-disclosure'}
                   onChange={(e) => {
                     setVoiceAnswering(e.currentTarget.checked);
                   }}
                 />
                 <span class="choice__name">Answer by voice (optional)</span>
+                {!online && (
+                  <span id="voice-offline" class="choice__detail voice-offline">
+                    {VOICE_OFFLINE_NOTE}
+                  </span>
+                )}
                 <span id="voice-disclosure" class="choice__detail">
                   {VOICE_DISCLOSURE} The answer buttons always stay available.
                 </span>

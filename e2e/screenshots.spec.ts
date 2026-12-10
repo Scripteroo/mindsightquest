@@ -1,5 +1,8 @@
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { answer, forceTargets, hear, installSpeechFakes, lock, startSession } from './support/app';
+import { waitForServiceWorker } from './support/pwa';
+import { serveBuild } from './support/static-server';
 
 /**
  * Review screenshots at 375 px width. Opt-in (`npm run screenshots`), so regular e2e runs
@@ -145,4 +148,64 @@ test('capture Progress, notes, export controls and the clear-all dialog at 375px
   await page.getByRole('button', { name: 'Delete all history' }).click();
   await expect(page.getByRole('alertdialog', { name: 'Delete all history?' })).toBeVisible();
   await page.screenshot({ path: shot('13-clear-all-dialog'), animations: 'disabled' });
+});
+
+test('capture the offline banner, voice note offline, install help, update notice and icon', async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Captured once, in Chromium');
+  await forceTargets(page, [0]);
+  await installSpeechFakes(page, { recognition: true });
+  const unfocus = () => page.locator('body').click({ position: { x: 1, y: 1 } });
+
+  // Install help (online, in a browser tab).
+  await page.goto('./');
+  await waitForServiceWorker(page);
+  const help = page.getByRole('region', { name: 'Install' });
+  await help.scrollIntoViewIfNeeded();
+  await help.screenshot({ path: shot('15-install-help') });
+
+  // Offline: banner on Home, then on a session with the voice note.
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText('No network — using cached content.')).toBeVisible();
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  await page.screenshot({ path: shot('14-offline-home') });
+  await page
+    .getByRole('navigation', { name: 'Modes' })
+    .getByRole('link', { name: /Zener/ })
+    .click();
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await answer(page, 'Star');
+  await unfocus();
+  await page.screenshot({
+    path: shot('16-offline-session-voice'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await context.setOffline(false);
+
+  // Update notice: a private copy of the build "deploys" a new service worker.
+  const server = await serveBuild();
+  try {
+    await page.goto(server.url);
+    await waitForServiceWorker(page);
+    server.redeploy('sw.js', (original) => `${original}\n// next build\n`);
+    await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration();
+      await reg?.update();
+    });
+    await expect(page.getByText('Update ready.')).toBeVisible();
+    await page.screenshot({ path: shot('17-update-notice') });
+  } finally {
+    await server.close();
+  }
+
+  // The generated icons, at their real size.
+  mkdirSync('test-results/screenshots', { recursive: true });
+  copyFileSync('public/pwa-512x512.png', shot('18-icon-512'));
+  copyFileSync('public/maskable-icon-512x512.png', shot('19-icon-maskable-512'));
 });

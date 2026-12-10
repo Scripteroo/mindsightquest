@@ -37,7 +37,7 @@ test('a finished block survives a reload', async ({ page }) => {
   await openProgress(page);
   await page.reload();
   await expect(historyItems(page)).toHaveCount(1);
-  await expect(historyItems(page).first()).toContainText('4 of 10 matched (40%)');
+  await expect(historyItems(page).first()).toContainText('4 matches / 10 answered (40%)');
   await historyItems(page).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Results' })).toBeVisible();
   await expect(page.getByText('Saved on this device.')).toBeVisible();
@@ -63,7 +63,7 @@ test('reloading mid-session keeps an Incomplete record with locked trials only',
   await expect(page.getByText(/1 session left in progress was kept as Incomplete/)).toBeVisible();
   await expect(historyItems(page)).toHaveCount(1);
   await expect(historyItems(page).first()).toContainText('Incomplete');
-  await expect(historyItems(page).first()).toContainText('1 of 2 matched');
+  await expect(historyItems(page).first()).toContainText('1 match / 2 answered');
 
   const stored = await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY);
   const envelope = JSON.parse(stored ?? 'null') as {

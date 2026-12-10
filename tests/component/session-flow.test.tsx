@@ -428,7 +428,7 @@ describe('home and progress', () => {
       'Colors · Level 1 — Primary colors',
       'Colors · Level 2 — Six colors',
     ]);
-    expect(groups[1]).toHaveTextContent('1 of 1 matched (100%)');
+    expect(groups[1]).toHaveTextContent('1 match / 1 answered (100%)');
     expect(groups[0]).toHaveTextContent('Hit rate unavailable');
 
     fireEvent.click(within(nth(groups, 1)).getByRole('link'));

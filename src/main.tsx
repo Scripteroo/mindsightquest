@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { createSpeechOutput } from './audio/speech';
 import { asRecognitionCtor } from './audio/voice';
 import { webStorageBackend } from './persistence/backend';
+import { startPwa } from './pwa/register';
 import { createCryptoRandomSource, isCryptoRandomAvailable } from './rng/crypto-source';
 import { randomId } from './rng/ids';
 import type { RandomSource } from './rng/random-source';
@@ -38,6 +39,9 @@ const recognition = asRecognitionCtor(
 const storage = webStorageBackend(() => window.localStorage);
 const storageManager = 'storage' in navigator ? navigator.storage : null;
 
+// Offline banner and deferred updates. The service worker exists only in production builds.
+const pwa = startPwa({ registerWorker: import.meta.env.PROD });
+
 const root = document.getElementById('app');
 if (!root) {
   throw new Error('Missing #app root element');
@@ -51,6 +55,7 @@ render(
     appVersion={__APP_VERSION__}
     speech={speech}
     recognition={recognition}
+    pwa={pwa}
   />,
   root,
 );

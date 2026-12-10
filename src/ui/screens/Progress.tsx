@@ -117,7 +117,7 @@ export function Progress(props: Props) {
                         <span class="history-item__score">
                           {summary.hitRate === null
                             ? 'Hit rate unavailable'
-                            : `${String(summary.matches)} of ${String(summary.answered)} matched (${percent(summary.hitRate)})`}
+                            : `${plural(summary.matches, 'match', 'matches')} / ${String(summary.answered)} answered (${percent(summary.hitRate)})`}
                           {summary.passes > 0 && ` · ${String(summary.passes)} passed`}
                         </span>
                       </Link>
