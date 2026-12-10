@@ -5,7 +5,34 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      # All devDependencies move in one PR, so vitest and @vitest/* (which must stay on
+      # exactly matching versions) are always bumped together.
+      dev-dependencies:
+        dependency-type: development
+        patterns:
+          - '*'
+      production-dependencies:
+        dependency-type: production
+        patterns:
+          - '*'
+      # Security PRs ignore version-update groups; keep vitest and @vitest/* together there too.
+      vitest-security:
+        applies-to: security-updates
+        patterns:
+          - 'vitest'
+          - '@vitest/*'
+    ignore:
+      # Node is pinned to 24 via .nvmrc; @types/node must match the runtime major.
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - '*'
