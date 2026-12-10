@@ -14,6 +14,8 @@
 - Node 24 (see `.nvmrc`). No backend, accounts, analytics, external fonts, or network services.
 - Dependencies are pinned to exact versions. TypeScript stays on 6.0.x and ESLint on 9.x until
   typescript-eslint and eslint-plugin-jsx-a11y support newer majors.
+- Use the locally installed npm (from Node 24). Never run npx npm@<version> or other npm
+  versions — lockfile must be written by the project's npm.
 
 ## npm scripts
 
