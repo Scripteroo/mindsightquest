@@ -1,9 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
-import { answer, forceTargets, startSession, type SessionOptions } from './support/app';
+import {
+  answer,
+  forceTargets,
+  installSpeechFakes,
+  spokenLog,
+  startSession,
+  type SessionOptions,
+} from './support/app';
 
 /**
- * In a real browser: before lock, the serialized DOM, the accessibility tree, the title and
- * the URL are identical whichever target is forced, for every mode × protocol.
+ * In a real browser: before lock, the serialized DOM, the accessibility tree, the title, the
+ * URL and everything spoken are identical whichever target is forced, for every mode ×
+ * protocol. Speech APIs are recording fakes, so the audio and voice controls are present.
  */
 
 const CASES: readonly (Omit<SessionOptions, 'protocol'> & { labels: readonly string[] })[] = [
@@ -28,6 +36,7 @@ async function observe(page: Page): Promise<string[]> {
     await page.locator('body').ariaSnapshot(),
     await page.title(),
     page.url(),
+    JSON.stringify(await spokenLog(page)),
   ];
 }
 
@@ -43,6 +52,7 @@ for (const protocol of ['Practice', 'Blind evaluation'] as const) {
         // A fresh page in the project's configured context (device, viewport) per target.
         const page = await context.newPage();
         await forceTargets(page, [target]);
+        await installSpeechFakes(page, { recognition: true });
         const options: SessionOptions =
           c.level === undefined
             ? { mode: c.mode, protocol }
@@ -51,6 +61,7 @@ for (const protocol of ['Practice', 'Blind evaluation'] as const) {
         // Preact renders asynchronously: wait for each state to settle before observing.
         await expect(page).toHaveTitle('Session — MindSightQuest');
         await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+        await expect.poll(async () => (await spokenLog(page)).length).toBe(1);
         const trace = [await observe(page)];
         await answer(page, c.labels[1] ?? '');
         const confidence = page.getByRole('button', { name: 'Confidence 3' });

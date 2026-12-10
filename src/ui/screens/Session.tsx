@@ -1,4 +1,7 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { NEED_SELECTION_TEXT, PROMPT_TEXT, selectedText } from '../../audio/prompts';
+import type { SpeechOutput } from '../../audio/speech';
+import { parseVoiceCommand, type RecognitionCtor } from '../../audio/voice';
 import type { PoolSnapshot } from '../../modes/types';
 import type {
   Choice,
@@ -16,6 +19,13 @@ import {
   poolTitle,
   protocolLabel,
 } from '../format';
+import {
+  VOICE_DISCLOSURE,
+  VOICE_HOW_TO,
+  useSessionSpeech,
+  useVoiceListener,
+  voiceErrorText,
+} from '../session-audio';
 
 export interface SessionActions {
   readonly select: (choice: Choice | null) => void;
@@ -26,22 +36,88 @@ export interface SessionActions {
   readonly showResults: () => void;
 }
 
+export interface SessionAudio {
+  /** Speech synthesis, or null when the browser can't speak. */
+  readonly speech: SpeechOutput | null;
+  /** SpeechRecognition constructor, or null when unsupported (voice option hidden). */
+  readonly recognition: RecognitionCtor | null;
+  readonly audioOn: boolean;
+  readonly voiceOn: boolean;
+  readonly setAudioOn: (on: boolean) => void;
+  readonly setVoiceOn: (on: boolean) => void;
+  /** True while a dialog is open: voice commands are ignored. */
+  readonly paused: boolean;
+  /** Ignore recognition results while (and this long after) the app is speaking. */
+  readonly echoGuardMs: number;
+}
+
 interface Props {
   /** The only session state this screen ever receives; it has no target before reveal. */
   readonly view: SessionView;
   readonly actions: SessionActions;
+  readonly audio: SessionAudio;
 }
 
-export const PROMPT = 'What is your impression of the hidden target?';
+export const PROMPT = PROMPT_TEXT;
 
 const CONFIDENCE_LEVELS: readonly Confidence[] = [1, 2, 3, 4, 5];
 
-export function Session({ view, actions }: Props) {
+export function Session({ view, actions, audio }: Props) {
   const current = view.current;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const blockDone = view.status === 'complete';
   const trialNumber = current === null ? view.lockedCount : current.index + 1;
   const phase = current?.phase ?? null;
+
+  const speech = useSessionSpeech(view, audio.speech, audio.audioOn, audio.echoGuardMs);
+  const [voiceStatus, setVoiceStatus] = useState(VOICE_HOW_TO);
+  const voiceActive = audio.recognition !== null && audio.voiceOn && view.status === 'in-progress';
+
+  // Latest view for the recognition callback, which outlives renders.
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
+  const onTranscript = (transcript: string) => {
+    const latest = viewRef.current.current;
+    // Only while answering, never while a dialog is open or while the app is speaking.
+    if (latest?.phase !== 'responding' || audio.paused || speech.isBusy()) return;
+    const command = parseVoiceCommand(transcript, viewRef.current.pool.targets);
+    switch (command.kind) {
+      case 'select':
+      case 'pass': {
+        const choice =
+          command.kind === 'pass'
+            ? ({ kind: 'pass' } as const)
+            : ({ kind: 'answer', targetId: command.targetId } as const);
+        const label = choiceLabel(choice, viewRef.current.pool);
+        actions.select(choice);
+        speech.say(selectedText(label));
+        setVoiceStatus(`Selected: ${label}. Say "lock" to lock it.`);
+        return;
+      }
+      case 'lock':
+        if (latest.selection === null) {
+          speech.say(NEED_SELECTION_TEXT);
+          setVoiceStatus('Nothing is selected yet. ' + VOICE_HOW_TO);
+          return;
+        }
+        actions.lock();
+        return;
+      case 'none':
+        setVoiceStatus(`Didn't recognize an answer. ${VOICE_HOW_TO}`);
+        return;
+    }
+  };
+
+  useVoiceListener(audio.recognition, voiceActive, onTranscript, (code) => {
+    audio.setVoiceOn(false);
+    setVoiceStatus(voiceErrorText(code));
+  });
+
+  // Each new trial starts with the instructions, not the previous trial's feedback.
+  useEffect(() => {
+    if (phase === 'responding') setVoiceStatus(VOICE_HOW_TO);
+  }, [phase, trialNumber]);
 
   // Move focus to the trial heading when a new trial starts, and to the result after lock.
   useEffect(() => {
@@ -74,6 +150,19 @@ export function Session({ view, actions }: Props) {
         value={view.lockedCount}
         aria-label={`${String(view.lockedCount)} of ${String(view.plannedTrials)} trials locked`}
       />
+
+      {view.status === 'in-progress' && (
+        <AudioControls
+          audio={audio}
+          hasVoice={speech.hasVoice}
+          onReplay={speech.replay}
+          voiceStatus={voiceStatus}
+          onVoiceToggle={(on) => {
+            setVoiceStatus(VOICE_HOW_TO);
+            audio.setVoiceOn(on);
+          }}
+        />
+      )}
 
       {current !== null && (
         <TrialPanel view={view} current={current} blockDone={blockDone} actions={actions} />
@@ -165,7 +254,7 @@ function ResponseForm({
 
   return (
     <div class="response">
-      <p class="prompt">{PROMPT}</p>
+      <p class="prompt">{PROMPT_TEXT}</p>
 
       <fieldset class="answer-group">
         <legend>Your answer</legend>
@@ -183,7 +272,10 @@ function ResponseForm({
                 }}
               >
                 {display !== 'numeral' && <TargetFace target={t} display={display} />}
-                <span class="answer__label">{t.label}</span>
+                <span class="answer__label">
+                  {selected && <CheckMark />}
+                  {t.label}
+                </span>
               </button>
             );
           })}
@@ -196,7 +288,10 @@ function ResponseForm({
             actions.select(passSelected ? null : { kind: 'pass' });
           }}
         >
-          <span class="answer__label">Pass</span>
+          <span class="answer__label">
+            {passSelected && <CheckMark />}
+            Pass
+          </span>
         </button>
       </fieldset>
 
@@ -250,6 +345,18 @@ function ResponseForm({
   );
 }
 
+/**
+ * Visual "selected" mark. Hidden from assistive tech so the button's accessible name stays the
+ * bare label ("Wavy lines"); aria-pressed already conveys the state.
+ */
+function CheckMark() {
+  return (
+    <span class="answer__check" aria-hidden="true">
+      ✓{' '}
+    </span>
+  );
+}
+
 function Reveal({
   pool,
   trial,
@@ -274,6 +381,71 @@ function Reveal({
       <button type="button" class="button button--primary button--block" onClick={onContinue}>
         {continueLabel}
       </button>
+    </div>
+  );
+}
+
+function AudioControls({
+  audio,
+  hasVoice,
+  onReplay,
+  voiceStatus,
+  onVoiceToggle,
+}: {
+  audio: SessionAudio;
+  hasVoice: boolean;
+  onReplay: () => void;
+  voiceStatus: string;
+  onVoiceToggle: (on: boolean) => void;
+}) {
+  if (audio.speech === null && audio.recognition === null) return null;
+  return (
+    <div class="audio-controls">
+      <div class="audio-controls__row" role="group" aria-label="Audio and voice">
+        {audio.speech !== null && (
+          <>
+            <button
+              type="button"
+              class="chip"
+              aria-pressed={audio.audioOn}
+              onClick={() => {
+                audio.setAudioOn(!audio.audioOn);
+              }}
+            >
+              Audio prompt
+            </button>
+            <button type="button" class="chip" disabled={!hasVoice} onClick={onReplay}>
+              Replay
+            </button>
+          </>
+        )}
+        {audio.recognition !== null && (
+          <button
+            type="button"
+            class="chip"
+            aria-pressed={audio.voiceOn}
+            aria-describedby="voice-note"
+            onClick={() => {
+              onVoiceToggle(!audio.voiceOn);
+            }}
+          >
+            Voice answering
+          </button>
+        )}
+      </div>
+      {audio.speech !== null && !hasVoice && (
+        <p class="hint">No speech voice is available on this device, so the prompt is text only.</p>
+      )}
+      {audio.recognition !== null &&
+        (audio.voiceOn ? (
+          <p id="voice-note" class="voice-status" role="status">
+            {voiceStatus}
+          </p>
+        ) : (
+          <p id="voice-note" class="hint">
+            {voiceStatus === VOICE_HOW_TO ? VOICE_DISCLOSURE : voiceStatus}
+          </p>
+        ))}
     </div>
   );
 }

@@ -130,3 +130,18 @@ test('leaving a session asks for confirmation (Back button and End session)', as
   await page.getByRole('link', { name: 'Progress' }).first().click();
   await expect(page.getByRole('heading', { name: 'Colors · Level 2 — Six colors' })).toBeVisible();
 });
+
+test('a selected answer is announced by its label alone, without the check mark', async ({
+  page,
+}) => {
+  await forceTargets(page, [0]);
+  await startSession(page, { mode: 'Zener', protocol: 'Practice' });
+  const group = page.getByRole('group', { name: /^Your answer/ });
+  for (const label of ['Wavy lines', 'Pass']) {
+    await answer(page, label);
+    const pressed = group.locator('button[aria-pressed="true"]');
+    await expect(pressed).toHaveCount(1);
+    await expect(pressed).toHaveAccessibleName(label);
+    await expect(pressed).toContainText('✓'); // still shown visually
+  }
+});

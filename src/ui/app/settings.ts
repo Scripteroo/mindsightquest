@@ -8,12 +8,18 @@ export interface Settings {
   readonly plannedTrials: number;
   /** Last chosen level per mode (only Colors has more than one). */
   readonly levelByMode: Readonly<Record<string, string | null>>;
+  /** Read the prompt (and reveals) aloud when speech synthesis is available. */
+  readonly audioPrompt: boolean;
+  /** Optional voice answering. Off by default; the microphone is used only while on. */
+  readonly voiceAnswering: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   protocol: 'practice',
   plannedTrials: 20,
   levelByMode: {},
+  audioPrompt: true,
+  voiceAnswering: false,
 };
 
 export interface SetupChoices {
@@ -21,4 +27,6 @@ export interface SetupChoices {
   readonly levelId: string | null;
   readonly protocol: Protocol;
   readonly plannedTrials: number;
+  readonly audioPrompt: boolean;
+  readonly voiceAnswering: boolean;
 }

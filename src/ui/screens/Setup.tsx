@@ -4,12 +4,17 @@ import type { Protocol } from '../../session/types';
 import { TRIAL_COUNT_OPTIONS, type Settings, type SetupChoices } from '../app/settings';
 import { TargetFace } from '../components/TargetFace';
 import { baselineText } from '../format';
+import { VOICE_DISCLOSURE } from '../session-audio';
 
 interface Props {
   readonly initialModeId: string;
   readonly settings: Settings;
   /** False when the browser has no secure random source (sessions fail closed). */
   readonly canStart: boolean;
+  /** Speech synthesis exists, so the prompt can be read aloud. */
+  readonly speechSupported: boolean;
+  /** SpeechRecognition exists; when false the voice option is not shown at all. */
+  readonly voiceSupported: boolean;
   readonly onStart: (choices: SetupChoices) => void;
 }
 
@@ -34,11 +39,21 @@ function levelFor(modeId: string, settings: Settings): string | null {
   return defaultLevel(mode).id;
 }
 
-export function Setup({ initialModeId, settings, canStart, onStart }: Props) {
+export function Setup({
+  initialModeId,
+  settings,
+  canStart,
+  speechSupported,
+  voiceSupported,
+  onStart,
+}: Props) {
   const [modeId, setModeId] = useState(initialModeId);
   const [levelId, setLevelId] = useState(() => levelFor(initialModeId, settings));
   const [protocol, setProtocol] = useState<Protocol>(settings.protocol);
   const [plannedTrials, setPlannedTrials] = useState(settings.plannedTrials);
+  const [audioPrompt, setAudioPrompt] = useState(settings.audioPrompt);
+  // Turning this on requests nothing yet: the microphone is first used when the session starts.
+  const [voiceAnswering, setVoiceAnswering] = useState(settings.voiceAnswering);
 
   const mode = findMode(modeId) ?? MODES[0];
   if (mode === undefined) return null;
@@ -56,7 +71,16 @@ export function Setup({ initialModeId, settings, canStart, onStart }: Props) {
         class="setup"
         onSubmit={(e) => {
           e.preventDefault();
-          if (canStart) onStart({ modeId: mode.id, levelId: level.id, protocol, plannedTrials });
+          if (canStart) {
+            onStart({
+              modeId: mode.id,
+              levelId: level.id,
+              protocol,
+              plannedTrials,
+              audioPrompt: speechSupported && audioPrompt,
+              voiceAnswering: voiceSupported && voiceAnswering,
+            });
+          }
         }}
       >
         <fieldset class="choice-group">
@@ -163,6 +187,49 @@ export function Setup({ initialModeId, settings, canStart, onStart }: Props) {
                 <span class="choice__name">{String(n)}</span>
               </label>
             ))}
+          </div>
+        </fieldset>
+
+        <fieldset class="choice-group">
+          <legend>Audio</legend>
+          <div class="choice-stack">
+            {speechSupported ? (
+              <label class="choice">
+                <input
+                  type="checkbox"
+                  name="audio-prompt"
+                  checked={audioPrompt}
+                  onChange={(e) => {
+                    setAudioPrompt(e.currentTarget.checked);
+                  }}
+                />
+                <span class="choice__name">Read the prompt aloud</span>
+                <span class="choice__detail">
+                  Also reads each result after you lock. The prompt is always shown as text too.
+                </span>
+              </label>
+            ) : (
+              <p class="hint">
+                This browser can't read text aloud, so the prompt is shown as text only.
+              </p>
+            )}
+            {voiceSupported && (
+              <label class="choice">
+                <input
+                  type="checkbox"
+                  name="voice-answering"
+                  checked={voiceAnswering}
+                  aria-describedby="voice-disclosure"
+                  onChange={(e) => {
+                    setVoiceAnswering(e.currentTarget.checked);
+                  }}
+                />
+                <span class="choice__name">Answer by voice (optional)</span>
+                <span id="voice-disclosure" class="choice__detail">
+                  {VOICE_DISCLOSURE} The answer buttons always stay available.
+                </span>
+              </label>
+            )}
           </div>
         </fieldset>
 

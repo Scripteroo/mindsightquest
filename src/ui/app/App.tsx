@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { findMode, poolFor } from '../../modes/registry';
+import type { SpeechOutput } from '../../audio/speech';
+import type { RecognitionCtor } from '../../audio/voice';
 import type { RandomSource } from '../../rng/random-source';
 import { createSession, type SessionEngine } from '../../session/engine';
 import type { SessionRecord, SessionView } from '../../session/types';
@@ -20,7 +22,15 @@ export interface AppProps {
   /** Session id factory; must not draw from `rng`. */
   readonly newId: () => string;
   readonly now?: () => Date;
+  /** Speech synthesis; null/omitted when unavailable (the prompt stays text-only). */
+  readonly speech?: SpeechOutput | null;
+  /** SpeechRecognition constructor; null/omitted hides voice answering. */
+  readonly recognition?: RecognitionCtor | null;
+  /** Ignore recognition results while (and this long after) the app speaks. */
+  readonly echoGuardMs?: number;
 }
+
+const DEFAULT_ECHO_GUARD_MS = 600;
 
 interface Active {
   readonly engine: SessionEngine;
@@ -35,7 +45,14 @@ const TITLES: Record<Route['name'], string> = {
   progress: 'Progress — MindSightQuest',
 };
 
-export function App({ rng, newId, now }: AppProps) {
+export function App({
+  rng,
+  newId,
+  now,
+  speech = null,
+  recognition = null,
+  echoGuardMs = DEFAULT_ECHO_GUARD_MS,
+}: AppProps) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const [active, setActive] = useState<Active | null>(null);
   const [sessions, setSessions] = useState<readonly SessionRecord[]>([]);
@@ -107,6 +124,8 @@ export function App({ rng, newId, now }: AppProps) {
       protocol: choices.protocol,
       plannedTrials: choices.plannedTrials,
       levelByMode: { ...s.levelByMode, [choices.modeId]: choices.levelId },
+      audioPrompt: choices.audioPrompt,
+      voiceAnswering: choices.voiceAnswering,
     }));
     setActive({ engine, view: engine.view() });
     navigate({ name: 'session' });
@@ -185,6 +204,8 @@ export function App({ rng, newId, now }: AppProps) {
             initialModeId={route.modeId}
             settings={settings}
             canStart={rng !== null}
+            speechSupported={speech !== null}
+            voiceSupported={recognition !== null}
             onStart={startSession}
           />
         );
@@ -194,7 +215,24 @@ export function App({ rng, newId, now }: AppProps) {
         active === null ? (
           <NotFound navigate={navigate} message="There is no session in progress." />
         ) : (
-          <Session view={active.view} actions={actions} />
+          <Session
+            view={active.view}
+            actions={actions}
+            audio={{
+              speech,
+              recognition,
+              audioOn: speech !== null && settings.audioPrompt,
+              voiceOn: recognition !== null && settings.voiceAnswering,
+              setAudioOn: (on) => {
+                setSettings((s) => ({ ...s, audioPrompt: on }));
+              },
+              setVoiceOn: (on) => {
+                setSettings((s) => ({ ...s, voiceAnswering: on }));
+              },
+              paused: confirmingEnd,
+              echoGuardMs,
+            }}
+          />
         );
       break;
     case 'results': {

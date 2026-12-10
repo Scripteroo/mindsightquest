@@ -13,6 +13,7 @@ import {
 } from '../support/app';
 import { poolFor } from '../../src/modes/registry';
 import { bannedTermsIn, userFacingText } from '../support/banned-terms';
+import { FakeSpeech, fakeRecognition } from '../support/audio';
 
 describe('banned-terms matcher (self-test)', () => {
   it.each(['psychic', 'PSYCHIC ability', 'this is proof', 'Proof.', 'ESP', 'esp ability', '(ESP)'])(
@@ -139,4 +140,42 @@ describe('no banned terms anywhere in the UI', () => {
       expect(texts.flatMap((t) => bannedTermsIn(t))).toEqual([]);
     },
   );
+
+  it('audio and voice controls, statuses and everything spoken are clean', () => {
+    const texts: string[] = [];
+    const grab = grabInto(texts);
+    const svc = () => ({ speech: new FakeSpeech({ voices: false }), rec: fakeRecognition() });
+
+    const a = svc();
+    renderApp({ hash: '#/setup/colors', speech: a.speech, recognition: a.rec.Ctor });
+    grab(); // setup with audio + voice options and the disclosure
+    cleanup();
+    renderApp({ hash: '#/setup/colors', speech: null, recognition: null });
+    grab(); // setup without speech
+    cleanup();
+
+    for (const protocol of ['practice', 'blind'] as const) {
+      const b = svc();
+      startSession(
+        Array.from({ length: 10 }, () => 0),
+        { modeId: 'colors', level: 'Level 1', protocol, voice: true },
+        { speech: b.speech, recognition: b.rec.Ctor },
+      );
+      grab(); // controls, no-voice hint, voice status
+      b.rec.hear('lock');
+      grab();
+      b.rec.hear('hello');
+      grab();
+      b.rec.hear('red');
+      grab();
+      b.rec.hear('lock');
+      grab();
+      clickButton('Next trial');
+      b.rec.fail('network');
+      grab(); // voice error status
+      texts.push(...b.speech.spoken);
+      cleanup();
+    }
+    expect(texts.flatMap((t) => bannedTermsIn(t))).toEqual([]);
+  });
 });

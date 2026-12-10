@@ -1,4 +1,6 @@
 import { render } from 'preact';
+import { createSpeechOutput } from './audio/speech';
+import { asRecognitionCtor } from './audio/voice';
 import { createCryptoRandomSource, isCryptoRandomAvailable } from './rng/crypto-source';
 import { randomId } from './rng/ids';
 import type { RandomSource } from './rng/random-source';
@@ -7,7 +9,7 @@ import './ui/styles/tokens.css';
 import './ui/styles/base.css';
 import './ui/styles/components.css';
 
-// Composition root: the only place production randomness is constructed.
+// Composition root: the only place production randomness and browser speech APIs are wired.
 // Targets get their own crypto source; session ids never draw from it.
 const targetSource: RandomSource | null = isCryptoRandomAvailable()
   ? createCryptoRandomSource()
@@ -20,8 +22,18 @@ function newId(): string {
   return randomId(idSource);
 }
 
+const speechGlobals = window as unknown as Record<string, unknown>;
+const speech =
+  'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function'
+    ? createSpeechOutput(window.speechSynthesis, SpeechSynthesisUtterance)
+    : null;
+// Feature detection only: nothing is started (and no microphone is requested) here.
+const recognition = asRecognitionCtor(
+  speechGlobals['SpeechRecognition'] ?? speechGlobals['webkitSpeechRecognition'],
+);
+
 const root = document.getElementById('app');
 if (!root) {
   throw new Error('Missing #app root element');
 }
-render(<App rng={targetSource} newId={newId} />, root);
+render(<App rng={targetSource} newId={newId} speech={speech} recognition={recognition} />, root);
