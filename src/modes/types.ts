@@ -1,6 +1,6 @@
 /**
- * Mode-definition types. Mode data (Colors levels, Zener, Numbers) is added in Phase 3a.
- * The session engine depends only on these shapes, so it stays mode-agnostic.
+ * Mode-definition types. Modes are pure data: the session engine depends only on
+ * `PoolSnapshot`, so it stays mode-agnostic.
  */
 
 /** One possible target / answer in a pool. Every target has a text label (never color alone). */
@@ -22,4 +22,27 @@ export interface PoolSnapshot {
   /** Level within the mode (e.g. Colors "primary"), or null for single-level modes. */
   readonly levelId: string | null;
   readonly targets: readonly TargetDef[];
+}
+
+/** How the presentation layer draws a target face. Labels are always shown as well. */
+export type TargetDisplay = 'swatch' | 'symbol' | 'numeral';
+
+export interface LevelDefinition {
+  /** Stable level id stored in session snapshots, or null for single-level modes. */
+  readonly id: string | null;
+  /** Short name, e.g. "Level 1". Empty for single-level modes. */
+  readonly name: string;
+  /** Descriptive name, e.g. "Primary colors". */
+  readonly description: string;
+  readonly targets: readonly TargetDef[];
+}
+
+export interface ModeDefinition {
+  readonly id: string;
+  readonly name: string;
+  /** One-line description for the home screen. */
+  readonly summary: string;
+  readonly display: TargetDisplay;
+  /** At least one level. Every level is selectable; none is gated on score. */
+  readonly levels: readonly LevelDefinition[];
 }

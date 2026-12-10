@@ -176,6 +176,28 @@ describe('SessionEngine — Pass and confidence', () => {
     expect(engine.checkpoint().trials.map((t) => t.confidence)).toEqual([4, null]);
   });
 
+  it('a Pass carries no confidence: selecting Pass clears it and setting it is rejected', () => {
+    const engine = engineWith({ targets: [0, 0], planned: 2 });
+    engine.select(answer('red'));
+    engine.setConfidence(4);
+    engine.select(PASS);
+    const view = current(engine);
+    expect(view.phase === 'responding' && view.confidence).toBeNull();
+    expect(() => {
+      engine.setConfidence(3);
+    }).toThrow(SessionStateError);
+    engine.setConfidence(null); // clearing is always allowed
+
+    // Switching back to an answer allows a rating again (the earlier one is not restored).
+    engine.select(answer('blue'));
+    const back = current(engine);
+    expect(back.phase === 'responding' && back.confidence).toBeNull();
+    engine.setConfidence(2);
+    engine.select(PASS);
+    engine.lock();
+    expect(engine.checkpoint().trials[0]).toMatchObject({ choice: PASS, confidence: null });
+  });
+
   it('confidence can be cleared before lock', () => {
     const engine = engineWith({ targets: [0], planned: 1 });
     engine.select(answer('red'));
@@ -198,7 +220,7 @@ describe('SessionEngine — Pass and confidence', () => {
       const picks: Choice[] = [answer('red'), answer('red'), PASS, answer('blue')];
       picks.forEach((choice, i) => {
         engine.select(choice);
-        if (withConfidence) engine.setConfidence(((i % 5) + 1) as 1);
+        if (withConfidence && choice.kind === 'answer') engine.setConfidence(((i % 5) + 1) as 1);
         engine.lock();
         if (i < picks.length - 1) engine.next();
       });
@@ -508,8 +530,9 @@ describe('SessionEngine — randomness through the engine', () => {
             { rng: seededRandomSource(99), id: 's', now: FIXED_NOW },
           );
           for (let i = 0; i < 30; i++) {
-            engine.select(pick(i, pool));
-            engine.setConfidence(((i % 5) + 1) as 1);
+            const choice = pick(i, pool);
+            engine.select(choice);
+            if (choice.kind === 'answer') engine.setConfidence(((i % 5) + 1) as 1);
             engine.lock();
             if (i < 29) engine.next();
           }

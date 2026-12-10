@@ -101,19 +101,29 @@ export class SessionEngine {
     this.#drawTarget();
   }
 
-  /** Select (or clear) the answer for the current trial. Only allowed before lock. */
+  /**
+   * Select (or clear) the answer for the current trial. Only allowed before lock.
+   * Selecting Pass clears the confidence rating: a Pass carries no confidence.
+   */
   select(choice: Choice | null): void {
     this.#assertResponding('select an answer');
     this.#selection = choice === null ? null : this.#validateChoice(choice);
+    if (this.#selection?.kind === 'pass') this.#confidence = null;
   }
 
-  /** Set (or clear) the optional 1–5 confidence rating. Only allowed before lock. */
+  /**
+   * Set (or clear) the optional 1–5 confidence rating. Only allowed before lock, and not
+   * while Pass is selected.
+   */
   setConfidence(confidence: Confidence | null): void {
     this.#assertResponding('set confidence');
     if (confidence !== null && !isConfidence(confidence)) {
       throw new SessionConfigError(
         `Confidence must be an integer 1–5 or null, got ${String(confidence)}`,
       );
+    }
+    if (confidence !== null && this.#selection?.kind === 'pass') {
+      throw new SessionStateError('Confidence is not recorded for a Pass');
     }
     this.#confidence = confidence;
   }

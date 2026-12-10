@@ -32,6 +32,7 @@
 | `npm run test:coverage` | Vitest with coverage                                                           |
 | `npm run test:e2e`      | Playwright (requires `npm run build` first)                                    |
 | `npm run icons`         | Regenerate PWA icons in `public/` from `public/icon-source.svg`                |
+| `npm run screenshots`   | Build first; saves 375 px review screenshots to `test-results/screenshots/`    |
 | `npm run check`         | lint → typecheck → test → build → test:e2e (run before reporting a phase done) |
 
 ## Architecture rules
