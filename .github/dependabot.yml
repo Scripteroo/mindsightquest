@@ -27,6 +27,25 @@ updates:
       - dependency-name: '@types/node'
         update-types:
           - version-update:semver-major
+      # Babel 8: @preact/preset-vite (latest 2.10.6) requires @babel/core 7.x; npm ci fails
+      # with ERESOLVE. Remove once preset-vite supports Babel 8.
+      - dependency-name: '@babel/core'
+        update-types:
+          - version-update:semver-major
+      # TypeScript stays on 6.0.x (CLAUDE.md): typescript-eslint (latest 8.75.0) requires
+      # typescript <6.1.0, so both 6.1 and 7.x break npm ci. Remove once it supports newer TS.
+      - dependency-name: 'typescript'
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      # ESLint stays on 9.x (CLAUDE.md): eslint-plugin-jsx-a11y (latest 6.10.2) supports
+      # eslint up to ^9. Remove once it supports ESLint 10.
+      - dependency-name: 'eslint'
+        update-types:
+          - version-update:semver-major
+      - dependency-name: '@eslint/js'
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: github-actions
     directory: /
