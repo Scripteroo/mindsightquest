@@ -9,7 +9,9 @@ import {
   renderApp,
   setConfidence,
   startSession,
+  type StartOptions,
 } from '../support/app';
+import { poolFor } from '../../src/modes/registry';
 import { bannedTermsIn, userFacingText } from '../support/banned-terms';
 
 describe('banned-terms matcher (self-test)', () => {
@@ -28,11 +30,12 @@ describe('banned-terms matcher (self-test)', () => {
   );
 });
 
-/** Visits every screen and state, collecting user-facing text along the way. */
-function collectAllScreens(): string[] {
-  const texts: string[] = [];
-  const grab = () => texts.push(userFacingText());
+const grabInto = (texts: string[]) => () => texts.push(userFacingText());
 
+/** Screens outside a session: home, empty progress, setup without a secure RNG, not found. */
+function collectGeneralScreens(): string[] {
+  const texts: string[] = [];
+  const grab = grabInto(texts);
   renderApp();
   grab(); // home
   openProgress();
@@ -40,72 +43,100 @@ function collectAllScreens(): string[] {
   cleanup();
 
   renderApp({ rng: null, hash: '#/setup/colors' });
-  grab(); // setup without a secure RNG
+  grab();
   cleanup();
 
   renderApp({ hash: '#/results/missing' });
-  grab(); // not found
+  grab();
   cleanup();
-
-  for (const [modeId, levels] of [
-    ['colors', ['Level 1', 'Level 2', 'Level 3']],
-    ['zener', [undefined]],
-    ['numbers', [undefined]],
-  ] as const) {
-    for (const level of levels) {
-      for (const protocol of ['practice', 'blind'] as const) {
-        const opts = level === undefined ? { modeId, protocol } : { modeId, level, protocol };
-        // Setup screen for this configuration.
-        renderApp({ hash: `#/setup/${modeId}` });
-        if (level !== undefined)
-          fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${level}`) }));
-        grab();
-        cleanup();
-
-        startSession(
-          Array.from({ length: 10 }, (_, i) => i % 3),
-          opts,
-        );
-        grab(); // pre-lock
-        answer('Pass');
-        setConfidence(2);
-        grab();
-        lock();
-        grab(); // revealed / locked
-        clickButton('Next trial');
-        clickButton('End session');
-        grab(); // confirmation dialog
-        cleanup();
-
-        // A full block, all passes (hit rate unavailable), then results and progress.
-        startSession(
-          Array.from({ length: 20 }, () => 0),
-          opts,
-        );
-        for (let i = 0; i < 10; i += 1) {
-          answer('Pass');
-          lock();
-          clickButton(i === 9 ? 'See results' : 'Next trial');
-        }
-        grab(); // results: all passes
-        clickButton('New session');
-        clickButton('Start session');
-        endEarly();
-        grab(); // results: incomplete, nothing locked
-        openProgress();
-        grab(); // progress with history
-        cleanup();
-      }
-    }
-  }
   return texts;
 }
 
+/** Setup, every session state, results and progress for one mode/level/protocol. */
+function collectSessionScreens(opts: StartOptions, levelId: string | null): string[] {
+  const texts: string[] = [];
+  const grab = grabInto(texts);
+  const firstLabel = poolFor(opts.modeId, levelId).targets[0]?.label ?? '';
+
+  renderApp({ hash: `#/setup/${opts.modeId}` });
+  if (opts.level !== undefined) {
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${opts.level}`) }));
+  }
+  grab(); // setup
+  cleanup();
+
+  startSession(
+    Array.from({ length: 10 }, (_, i) => i % 3),
+    opts,
+  );
+  grab(); // pre-lock
+  answer(firstLabel);
+  setConfidence(2);
+  grab(); // answer + confidence
+  answer('Pass');
+  grab(); // Pass selected, confidence disabled
+  lock();
+  grab(); // revealed / locked
+  clickButton('Next trial');
+  clickButton('End session');
+  grab(); // confirmation dialog
+  cleanup();
+
+  // A full all-pass block (hit rate unavailable), an empty incomplete block, then progress.
+  startSession(
+    Array.from({ length: 20 }, () => 0),
+    opts,
+  );
+  for (let i = 0; i < 10; i += 1) {
+    answer('Pass');
+    lock();
+    clickButton(i === 9 ? 'See results' : 'Next trial');
+  }
+  grab(); // results: all passes
+  clickButton('New session');
+  clickButton('Start session');
+  endEarly();
+  grab(); // results: incomplete, nothing locked
+  openProgress();
+  grab(); // progress with history
+  cleanup();
+  return texts;
+}
+
+const CONFIGS: readonly (readonly [string, StartOptions, string | null])[] = (
+  [
+    ['colors', 'Level 1', 'primary'],
+    ['colors', 'Level 2', 'six'],
+    ['colors', 'Level 3', 'eight'],
+    ['zener', undefined, null],
+    ['numbers', undefined, null],
+  ] as const
+).flatMap(([modeId, level, levelId]) =>
+  (['practice', 'blind'] as const).map((protocol) => {
+    const opts: StartOptions =
+      level === undefined ? { modeId, protocol } : { modeId, level, protocol };
+    return [
+      `${modeId}${level === undefined ? '' : ` ${level}`} · ${protocol}`,
+      opts,
+      levelId,
+    ] as const;
+  }),
+);
+
 describe('no banned terms anywhere in the UI', () => {
-  it('every screen and state is free of "psychic", "proof" and "ESP"', () => {
-    const texts = collectAllScreens();
-    expect(texts.length).toBeGreaterThan(50);
-    const hits = texts.flatMap((t) => bannedTermsIn(t));
-    expect(hits).toEqual([]);
+  it('home, progress, setup without RNG and not-found screens are clean', () => {
+    const texts = collectGeneralScreens();
+    expect(texts).toHaveLength(4);
+    expect(texts.flatMap((t) => bannedTermsIn(t))).toEqual([]);
   });
+
+  it.each(CONFIGS)(
+    'every screen and state for %s is clean',
+    { timeout: 30_000 },
+    (_name, opts, levelId) => {
+      const texts = collectSessionScreens(opts, levelId);
+      expect(texts).toHaveLength(9);
+      expect(texts.flatMap((t) => bannedTermsIn(t))).toEqual([]);
+    },
+  );
 });

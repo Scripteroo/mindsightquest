@@ -20,6 +20,8 @@ import {
  */
 
 const PLANNED = 10;
+/** Each test renders the app many times; CI runners are several times slower than local. */
+const SLOW = { timeout: 30_000 };
 
 const CASES: readonly (StartOptions & { name: string; levelId: string | null })[] = [
   {
@@ -62,7 +64,7 @@ describe.each(PROTOCOLS)('pre-lock concealment (%s)', (protocol) => {
   describe.each(CASES.map((c) => [c.name, { ...c, protocol }] as const))('%s', (_name, c) => {
     const labels = labelsOf(c);
 
-    it('renders an identical first trial whichever target is drawn', () => {
+    it('renders an identical first trial whichever target is drawn', SLOW, () => {
       const traces = labels.map((_, k) => {
         const trace = preLockTrace(c, k, labels);
         cleanup();
@@ -74,7 +76,7 @@ describe.each(PROTOCOLS)('pre-lock concealment (%s)', (protocol) => {
       for (const trace of traces.slice(1)) expect(trace).toEqual(traces[0]);
     });
 
-    it('renders an identical second trial whichever target is drawn next', () => {
+    it('renders an identical second trial whichever target is drawn next', SLOW, () => {
       const snapshots = labels.map((_, k) => {
         startSession([0, k, ...Array.from({ length: PLANNED - 2 }, () => 0)], c);
         answer(labels[1] ?? '');
@@ -102,7 +104,7 @@ describe('blind evaluation conceals every target until the block ends', () => {
         Array.from({ length: PLANNED }, (_, i) => (n - 1 - (i % n) + n) % n),
       ];
 
-      it('produces the same observable trace for any target sequence', () => {
+      it('produces the same observable trace for any target sequence', SLOW, () => {
         const traces = sequences.map((sequence) => {
           startSession(sequence, c);
           const trace: string[] = [];
