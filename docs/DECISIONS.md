@@ -257,3 +257,10 @@ accepted ones. Supersede them with a new entry instead.
     durability note, export and delete. The Home footer says results stay on the device, can be
     exported or deleted from Progress, and that only optional voice answering uses the
     browser's speech service.
+59. **CI runs in the Playwright container.** The single `check` job runs in
+    `mcr.microsoft.com/playwright:v<version>-noble`, with browsers and OS dependencies
+    preinstalled, so CI never runs apt (a slow Ubuntu mirror once hit the 20-minute timeout).
+    The tag must equal the locked `@playwright/test` version. `tests/arch/ci-playwright-version.test.ts`
+    enforces this rather than Dependabot: Dependabot does not bump workflow `container:` images,
+    and separate npm and image PRs would each break e2e on their own. When a Dependabot PR bumps
+    `@playwright/test`, update the tag in `.github/workflows/ci.yml` on that branch.

@@ -16,6 +16,13 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Official Playwright image: browsers and their OS dependencies are preinstalled, so CI
+    # never runs apt (a slow mirror once hit the 20-minute timeout). The tag must equal the
+    # @playwright/test version in package-lock.json, or Playwright cannot find its browsers;
+    # tests/arch/ci-playwright-version.test.ts fails if they drift apart.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --ipc=host
     steps:
       - uses: actions/checkout@v7
 
@@ -38,9 +45,6 @@ jobs:
 
       - name: Build
         run: npm run build
-
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium webkit
 
       - name: E2E tests
         run: npm run test:e2e
