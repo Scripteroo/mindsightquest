@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { answer, forceTargets, lock, startSession } from './support/app';
+import { answer, forceTargets, hear, installSpeechFakes, lock, startSession } from './support/app';
 
 /**
  * Review screenshots at 375 px width. Opt-in (`npm run screenshots`), so regular e2e runs
@@ -14,6 +14,9 @@ const shot = (name: string) => `test-results/screenshots/${name}.png`;
 test('capture Home, Setup, Session and Results at 375px', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'Captured once, in Chromium');
   await forceTargets(page, [0, 1, 2, 0, 2, 1, 0, 0, 2, 1]);
+  // Speech fakes stand in for a device with a voice and speech recognition, so the audio and
+  // voice options appear as they would on a phone.
+  await installSpeechFakes(page, { recognition: true });
 
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1, name: 'MindSightQuest' })).toBeVisible();
@@ -52,4 +55,47 @@ test('capture Home, Setup, Session and Results at 375px', async ({ page }, testI
   await page.getByRole('button', { name: 'See results' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Results' })).toBeVisible();
   await page.screenshot({ path: shot('05-results'), fullPage: true });
+});
+
+test('capture the audio and voice options at 375px', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Captured once, in Chromium');
+  await forceTargets(page, [1]);
+  await installSpeechFakes(page, { recognition: true });
+
+  await page.goto('./#/setup/colors');
+  await expect(page.getByRole('heading', { level: 1, name: 'Set up a session' })).toBeVisible();
+  await page.getByRole('checkbox', { name: /Answer by voice/ }).check();
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.screenshot({ path: shot('06-setup-audio-voice'), fullPage: true });
+
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Trial 1 of/ })).toBeFocused();
+  await hear(page, 'yellow');
+  await expect(page.getByRole('status')).toContainText('Selected: Yellow');
+  await expect(page.getByRole('button', { name: 'Lock answer' })).toBeEnabled();
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  // Lock just became enabled; finish its color transition before capturing.
+  await page.screenshot({
+    path: shot('07-session-voice-answering'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('capture Colors Level 3 and Numbers sessions at 375 × 812 (no scrolling)', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Captured once, in Chromium');
+  await forceTargets(page, [0]);
+  await installSpeechFakes(page, { recognition: true });
+
+  for (const [file, options] of [
+    ['08-session-colors-l3', { mode: 'Colors', level: 'Level 3', protocol: 'Practice' }],
+    ['09-session-numbers', { mode: 'Numbers', protocol: 'Practice' }],
+  ] as const) {
+    await startSession(page, options);
+    // Viewport-only capture: exactly what is visible before any scrolling.
+    await expect(page.getByRole('button', { name: 'Lock answer' })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: shot(file), animations: 'disabled' });
+  }
 });

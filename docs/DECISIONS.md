@@ -106,3 +106,62 @@ accepted ones. Supersede them with a new entry instead.
     locked Pass always has `confidence: null`.
 32. **The Numbers card on Home previews "0 1 2 … 9"** (accessible name "Digits 0 to 9") so the
     row never suggests a smaller pool.
+
+## Phase 3b (2026-12-10)
+
+33. **Audio defaults on; voice answering defaults off.** Setup shows "Read the prompt aloud"
+    (checked) only when the browser can speak. If it can't, Setup says the prompt is text only.
+    "Answer by voice (optional)" is shown only when `SpeechRecognition` (or
+    `webkitSpeechRecognition`) exists, and starts unchecked. The prompt is always shown as text.
+34. **One fixed prompt.** Every trial speaks the identical string "What is your impression of
+    the hidden target?", and the screen shows it too. Speech is triggered after render, keyed on
+    the trial index, so a re-render (such as a selection) never repeats it.
+35. **What is spoken after lock.** In Practice the app speaks "Target: <label>. Match." /
+    "No match." / "Passed." only once the reveal is on screen. In Blind it speaks only
+    "Answer locked." after each lock and "Answer locked. Block complete." after the last one.
+    Targets are revealed only visually, on the results screen. Nothing is spoken there.
+36. **The audio toggle covers all app speech**: the prompt, reveals, the voice echo and hints.
+    Turning it off cancels anything playing. **Replay** repeats the latest announcement (the
+    prompt before lock, the reveal or "Answer locked." after) and works even with audio off,
+    because it is an explicit request. Replay is disabled, with a note, while the device reports
+    no voices. It re-enables when voices load (`voiceschanged`).
+37. **Microphone timing.** Ticking the Setup option requests nothing. Recognition (and with it
+    the browser's microphone prompt) starts when the session starts with voice on, or when the
+    user turns on the in-session "Voice answering" toggle. It stops when the toggle is turned
+    off, when the block ends and when the session screen is left.
+38. **Disclosure and placement.** Setup shows the full disclosure as the voice checkbox's
+    description: "Uses your browser's speech recognition, which may send your voice to a remote
+    service and needs an internet connection. It doesn't work offline or while the screen is
+    locked. The microphone is used only while voice answering is on." On the session screen,
+    the "Voice answering: On/Off" toggle is described by one short line, "Uses your browser's
+    speech service; may need internet.", followed by a native `<details>` ("Details") holding
+    the full text. While voice is on, the status line takes that spot. Audio prompt and Replay
+    sit in one row above the prompt; the voice block sits below the answer form. Together with
+    a four-column grid for the eight-color pool and tighter spacing, this keeps "Lock answer"
+    on screen without scrolling at 375 × 812 for Colors Level 3 and Numbers (checked in e2e).
+39. **Recognition grammar.** Only the active pool's labels, "pass" and "lock" are recognized, as
+    whole words, case- and punctuation-insensitive. Single-digit labels also match their English
+    word ("seven" → 7). An utterance with exactly one answer (or "pass") selects it, even if
+    "lock" is also heard, so one utterance never both selects and locks. "lock" alone locks only
+    when a selection exists. Otherwise the app says "Choose an answer or pass before locking."
+    Two different answers, or nothing recognized, change nothing; the status line says so.
+    Selecting by voice is idempotent (it never toggles off) and replaces any earlier selection.
+    The echo speaks only the user's own choice: "Selected: <label>."
+40. **When voice is ignored.** Transcripts are ignored outside the answering phase (after lock),
+    while a confirmation dialog is open, and while the app is speaking or within 600 ms after
+    (an echo guard, so the app never acts on its own voice).
+41. **Recognition lifecycle.** Continuous, final results only, `en-US`. It restarts after the
+    browser ends a run, and gives up after three runs that end within a second. "not-allowed",
+    "network" and other errors turn voice answering off with a plain message
+    ("Microphone access was blocked…", "…needs an internet connection…"). "no-speech" is ignored.
+42. **E2E speech fakes.** `installSpeechFakes` replaces `speechSynthesis`,
+    `SpeechSynthesisUtterance` and `SpeechRecognition` through `page.addInitScript`. Like
+    decision 29, it touches only platform APIs. Headless browsers have no usable voices or
+    microphone, so e2e runs are deterministic and silent. Concealment e2e now also compares
+    everything spoken across forced targets.
+43. **The selected-answer check mark is not announced.** It is a real `<span aria-hidden="true">`
+    rather than CSS `::before` content, which Chromium and WebKit include in accessible names.
+    A selected button's accessible name is just its label ("Wavy lines"), and `aria-pressed`
+    conveys the state (refines decision 26). In answer tiles the mark sits in the top corner so
+    selecting never re-wraps a label; the Pass button keeps it inline. The audio and voice
+    toggles state "On"/"Off" in their text; their ●/○ dot is likewise `aria-hidden`.

@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/preact';
+import type { SpeechOutput } from '../../src/audio/speech';
+import type { RecognitionCtor } from '../../src/audio/voice';
 import type { RandomSource } from '../../src/rng/random-source';
 import type { Protocol } from '../../src/session/types';
 import { App } from '../../src/ui/app/App';
@@ -9,8 +11,17 @@ import { scriptedRandomSource } from './seeded-rng';
  * Renders the whole app with an injected RNG. `targets` are forced target indices, one per
  * trial (see scriptedRandomSource). Session ids come from a counter, never from the RNG.
  */
+export interface AppServices {
+  readonly speech?: SpeechOutput | null;
+  readonly recognition?: RecognitionCtor | null;
+}
+
 export function renderApp(
-  options: { targets?: readonly number[]; rng?: RandomSource | null; hash?: string } = {},
+  options: {
+    targets?: readonly number[];
+    rng?: RandomSource | null;
+    hash?: string;
+  } & AppServices = {},
 ) {
   window.history.replaceState(null, '', `/${options.hash ?? ''}`);
   const rng =
@@ -20,7 +31,16 @@ export function renderApp(
     n += 1;
     return `session-${String(n)}`;
   };
-  return render(<App rng={rng} newId={newId} now={FIXED_NOW} />);
+  return render(
+    <App
+      rng={rng}
+      newId={newId}
+      now={FIXED_NOW}
+      speech={options.speech ?? null}
+      recognition={options.recognition ?? null}
+      echoGuardMs={0}
+    />,
+  );
 }
 
 export interface StartOptions {
@@ -29,14 +49,24 @@ export interface StartOptions {
   readonly level?: string;
   readonly protocol: Protocol;
   readonly trials?: 10 | 20 | 50;
+  /** Set the "Read the prompt aloud" checkbox (only shown when speech is available). */
+  readonly audio?: boolean;
+  /** Set the "Answer by voice" checkbox (only shown when recognition is available). */
+  readonly voice?: boolean;
+}
+
+function setCheckbox(name: RegExp, checked: boolean) {
+  const box = screen.getByRole('checkbox', { name });
+  if ((box as HTMLInputElement).checked !== checked) fireEvent.click(box);
 }
 
 /** From a fresh app: open setup for the mode, choose options, and start the session. */
 export function startSession(
   targets: readonly number[],
-  { modeId, level, protocol, trials = 10 }: StartOptions,
+  { modeId, level, protocol, trials = 10, audio, voice }: StartOptions,
+  services: AppServices = {},
 ) {
-  const result = renderApp({ targets, hash: `#/setup/${modeId}` });
+  const result = renderApp({ targets, hash: `#/setup/${modeId}`, ...services });
   if (level !== undefined) {
     fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${level}\\b`) }));
   }
@@ -46,6 +76,8 @@ export function startSession(
     }),
   );
   fireEvent.click(screen.getByRole('radio', { name: String(trials) }));
+  if (audio !== undefined) setCheckbox(/^Read the prompt aloud/, audio);
+  if (voice !== undefined) setCheckbox(/^Answer by voice/, voice);
   fireEvent.click(screen.getByRole('button', { name: 'Start session' }));
   return result;
 }

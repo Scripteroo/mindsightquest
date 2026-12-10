@@ -95,6 +95,32 @@ describe('practice reveal', () => {
     );
   });
 
+  it.each([
+    ['Colors L1', { modeId: 'colors', level: 'Level 1' }, ['Red', 'Yellow', 'Blue']],
+    ['Zener', { modeId: 'zener' }, ['Circle', 'Cross', 'Wavy lines', 'Square', 'Star']],
+    ['Numbers', { modeId: 'numbers' }, ['0', '7', '9']],
+  ] as const)(
+    'a selected answer in %s is named by its label alone (check mark hidden)',
+    (_name, mode, labels) => {
+      startSession(fill(0), { ...mode, protocol: 'practice' });
+      for (const label of [...labels, 'Pass']) {
+        answer(label);
+        const group = answerGroup();
+        if (group === null) throw new Error('No answer group');
+        const pressed = within(group)
+          .getAllByRole('button')
+          .filter((b) => b.getAttribute('aria-pressed') === 'true');
+        expect(pressed).toHaveLength(1);
+        expect(pressed[0]).toHaveAccessibleName(label);
+        // The mark is still shown, just not announced.
+        expect(pressed[0]?.textContent).toContain('✓');
+        const mark = pressed[0]?.querySelector('.answer__check');
+        expect(mark?.textContent).toContain('✓');
+        expect(mark).toHaveAttribute('aria-hidden', 'true');
+      }
+    },
+  );
+
   it('completes a 10-trial block and shows results with the trial review', () => {
     startSession(fill(0), COLORS_L1);
     for (let i = 0; i < PLANNED; i += 1) {
