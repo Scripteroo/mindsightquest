@@ -28,7 +28,12 @@ accepted ones. Supersede them with a new entry instead.
    locked trials only. Reloading mid-session does the same. The unlocked in-progress trial is
    discarded and never scored.
 10. **The unlocked trial's target is never written to storage.** Checkpoints contain locked
-    trials only.
+    trials only. Phase 2 covers the engine side: `checkpoint()` output never includes the
+    unlocked trial and is byte-identical across forced targets
+    (`tests/unit/session/concealment.test.ts`). **Phase 4 requirement:** a persistence test
+    drives a session through every phase with a spy `StorageBackend`. After every write, the
+    stored payload must be byte-identical across forced targets while a trial is unlocked, and
+    must contain no target id or label in that trial's slot.
 11. **Statistics and randomness.** Uncertainty is a 95% Wilson score interval
     (z = 1.959963984540054) on answered trials. RNG is an injectable `RandomSource` interface:
     production uses `crypto.getRandomValues` with rejection sampling (no modulo bias); tests may
@@ -47,3 +52,22 @@ accepted ones. Supersede them with a new entry instead.
 14. **PWA plugin configured, not registered.** vite-plugin-pwa emits the manifest and service
     worker from Phase 1 (`injectRegister: false`), but nothing registers the worker until
     Phase 5 adds the deferred-update controller.
+
+## Phase 2 (2026-12-09)
+
+15. **Locking the last planned trial ends the block immediately.** Status becomes `complete`
+    and (in either protocol) all targets may be revealed; there is no separate "finish" step.
+16. **The engine throws on invalid actions** (`SessionStateError` for wrong state, such as
+    changing a locked answer; `SessionConfigError` for bad input). The UI must only offer
+    valid actions, so a throw indicates a bug, never a user path.
+17. **Session ids are supplied by the caller.** The engine has exactly one random source (the
+    injected `RandomSource`, used only for targets); the composition root generates ids.
+18. **Limits:** a pool needs at least 2 targets with unique ids and non-empty labels; a block
+    has 1–500 planned trials. The pool is deep-copied and frozen at session start.
+19. **Pass is a `Choice` (`{ kind: 'pass' }`), not a sentinel id**, so it cannot collide with
+    a target id.
+20. **Wilson endpoints are exact:** with 0 matches the lower bound is 0 and with all matches
+    the upper bound is 1, so floating-point error never excludes the observed rate.
+21. **Statistical test thresholds:** seeded-RNG χ² tests use α = 0.001 (deterministic, cannot
+    flake); tests against the real crypto source use α = 1e-6 (≈ one spurious failure per
+    million runs per test).
