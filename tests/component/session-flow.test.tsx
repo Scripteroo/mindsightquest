@@ -40,7 +40,7 @@ describe('practice reveal', () => {
     expect(screen.queryByText(/^Target:/)).toBeNull();
     lock();
 
-    expect(screen.getByRole('heading', { name: 'Target: Red' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Target: Red\./ })).toBeInTheDocument();
     expect(screen.getByText('Match')).toBeInTheDocument();
     expect(screen.getByText('Your answer: Red')).toBeInTheDocument();
     // A locked answer cannot be changed: the answer controls are gone.
@@ -52,7 +52,7 @@ describe('practice reveal', () => {
     expect(screen.queryByText(/^Target:/)).toBeNull();
     answer('Red');
     lock();
-    expect(screen.getByRole('heading', { name: 'Target: Blue' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Target: Blue\./ })).toBeInTheDocument();
     expect(screen.getByText('No match')).toBeInTheDocument();
   });
 
@@ -60,7 +60,7 @@ describe('practice reveal', () => {
     startSession(fill(1), COLORS_L1);
     answer('Pass');
     lock();
-    expect(screen.getByRole('heading', { name: 'Target: Yellow' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Target: Yellow\./ })).toBeInTheDocument();
     expect(screen.getByText('Passed')).toBeInTheDocument();
     expect(screen.queryByText('No match')).toBeNull();
   });
@@ -167,7 +167,8 @@ describe('Pass and confidence', () => {
       .getAllByRole('row')
       .slice(1)
       .map((r) => [...r.querySelectorAll('th,td')].map((c) => c.textContent));
-    expect(row).toEqual([['1', 'Red', 'Pass', '–', 'Passed']]);
+    // "–" on screen, "None" for screen readers.
+    expect(row).toEqual([['1', 'Red', 'Pass', '–None', 'Passed']]);
   });
 
   it('switching from Pass back to an answer re-enables the picker', () => {
@@ -200,12 +201,12 @@ describe('blind evaluation reveal timing', () => {
       expect(screen.queryByText(/^Target:/)).toBeNull();
       expect(screen.queryByText(/^(Match|No match)$/)).toBeNull();
       if (i < PLANNED - 1) {
-        expect(screen.getByRole('heading', { name: 'Answer locked' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: /^Answer locked\./ })).toBeInTheDocument();
         expect(screen.getByText('Your answer: Red')).toBeInTheDocument();
         clickButton('Next trial');
       }
     }
-    expect(screen.getByRole('heading', { name: 'Block complete' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Block complete\./ })).toBeInTheDocument();
     clickButton('See results');
 
     expect(heading1()).toHaveTextContent('Results');

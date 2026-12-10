@@ -118,7 +118,7 @@ describe('blind evaluation conceals every target until the block ends', () => {
             if (i < PLANNED - 1) clickButton('Next trial');
           }
           // After the final lock: "Block complete", still nothing about targets.
-          expect(screen.getByRole('heading', { name: 'Block complete' })).toBeInTheDocument();
+          expect(screen.getByRole('heading', { name: /^Block complete\./ })).toBeInTheDocument();
           cleanup();
           return trace;
         });

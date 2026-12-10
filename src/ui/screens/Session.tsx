@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { NEED_SELECTION_TEXT, PROMPT_TEXT, selectedText } from '../../audio/prompts';
 import type { SpeechOutput } from '../../audio/speech';
@@ -207,6 +208,7 @@ function TrialPanel({
       <div class="trial-result">
         <h2 id="trial-result-heading" tabIndex={-1}>
           Block complete
+          <FocusDetail>{yourAnswer(current, view.pool)}</FocusDetail>
         </h2>
         <p>
           All {String(view.plannedTrials)} trials are locked. Targets are revealed in the results.
@@ -223,6 +225,7 @@ function TrialPanel({
       <div class="trial-result">
         <h2 id="trial-result-heading" tabIndex={-1}>
           Answer locked
+          <FocusDetail>{yourAnswer(current, view.pool)}</FocusDetail>
         </h2>
         {current.phase === 'locked-hidden' && (
           <p>Your answer: {choiceLabel(current.choice, view.pool)}</p>
@@ -342,11 +345,12 @@ function ResponseForm({
         type="button"
         class="button button--primary button--block"
         disabled={selection === null}
+        aria-describedby="lock-hint"
         onClick={actions.lock}
       >
         Lock answer
       </button>
-      <p class="hint">
+      <p id="lock-hint" class="hint">
         {selection === null
           ? 'Choose an answer or Pass, then lock it.'
           : `Selected: ${choiceLabel(selection, pool)}. A locked answer can't be changed.`}
@@ -382,6 +386,9 @@ function Reveal({
     <div class={`trial-result reveal reveal--${trial.outcome}`}>
       <h2 id="trial-result-heading" tabIndex={-1}>
         Target: {trial.target.label}
+        <FocusDetail>
+          Your answer: {choiceLabel(trial.choice, pool)}. {outcomeLabel(trial.outcome)}.
+        </FocusDetail>
       </h2>
       <div class="reveal__target">
         <TargetFace target={trial.target} display={displayFor(pool)} size="lg" />
@@ -393,6 +400,20 @@ function Reveal({
       </button>
     </div>
   );
+}
+
+/**
+ * Text added to a result heading for screen readers only. Focus moves to that heading after
+ * each lock (decision 27), so the one announcement carries the whole result: the reveal and
+ * outcome in Practice, the user's own answer in Blind. It never holds anything the screen
+ * doesn't already show below the heading.
+ */
+function FocusDetail({ children }: { children: ComponentChildren }) {
+  return <span class="visually-hidden">. {children}</span>;
+}
+
+function yourAnswer(trial: TrialView, pool: PoolSnapshot): string {
+  return trial.phase === 'responding' ? '' : `Your answer: ${choiceLabel(trial.choice, pool)}.`;
 }
 
 /** Visual on/off mark; hidden from assistive tech, which gets the state from the text and aria-pressed. */
@@ -454,13 +475,16 @@ function VoiceControls({
   status: string;
   onToggle: (on: boolean) => void;
 }) {
+  // While off, only a message worth reading (such as an error that turned voice off) shows.
+  const message = on || status !== VOICE_HOW_TO ? status : '';
+  const described = [online ? null : 'voice-offline', on ? 'voice-status' : 'voice-note'];
   return (
     <div class="voice-controls">
       <button
         type="button"
         class="chip"
         aria-pressed={on}
-        aria-describedby={online ? 'voice-note' : 'voice-offline voice-note'}
+        aria-describedby={described.filter((id) => id !== null).join(' ')}
         onClick={() => {
           onToggle(!on);
         }}
@@ -473,13 +497,16 @@ function VoiceControls({
           {VOICE_OFFLINE_NOTE}
         </p>
       )}
-      {on ? (
-        <p id="voice-note" class="voice-status" role="status">
-          {status}
-        </p>
-      ) : (
+      {/* Always rendered, so a status that changes (or an error after voice turns off) is read. */}
+      <div role="status">
+        {message !== '' && (
+          <p id="voice-status" class={on ? 'voice-status' : 'hint'}>
+            {message}
+          </p>
+        )}
+      </div>
+      {!on && (
         <>
-          {status !== VOICE_HOW_TO && <p class="hint">{status}</p>}
           <p id="voice-note" class="hint">
             {VOICE_SHORT_NOTE}
           </p>

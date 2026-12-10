@@ -5,6 +5,7 @@ import type { StorageHealth, StoreNotice } from '../../persistence/store';
 import { summarize } from '../../scoring/summary';
 import type { Route } from '../app/routes';
 import { Link } from '../components/Link';
+import { StatusMessage, type Flash } from '../components/StatusMessage';
 import {
   baselineText,
   dateTime,
@@ -16,10 +17,7 @@ import {
 } from '../format';
 import { durabilityMessage, healthMessage, noticeMessage } from '../storage-text';
 
-export interface Flash {
-  readonly text: string;
-  readonly tone: 'ok' | 'error';
-}
+export type { Flash };
 
 interface Props {
   readonly sessions: readonly StoredSession[];
@@ -68,15 +66,8 @@ export function Progress(props: Props) {
 
   return (
     <>
-      <h1>Progress</h1>
-      {props.flash !== null && (
-        <p
-          class={props.flash.tone === 'error' ? 'notice notice--error' : 'notice notice--ok'}
-          role="status"
-        >
-          {props.flash.text}
-        </p>
-      )}
+      <h1 tabIndex={-1}>Progress</h1>
+      <StatusMessage message={props.flash} />
       {problem !== null && <p class="notice notice--error">{problem}</p>}
       {props.notices.map((n) => (
         <p key={n.kind} class="notice">

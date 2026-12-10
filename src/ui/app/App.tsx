@@ -92,6 +92,7 @@ const TITLES: Record<Route['name'], string> = {
   results: 'Results — MindSightQuest',
   progress: 'Progress — MindSightQuest',
 };
+const NOT_FOUND_TITLE = 'Nothing here — MindSightQuest';
 
 const exportMessage = (outcome: ExportOutcome, name: string): Flash => {
   switch (outcome) {
@@ -130,6 +131,12 @@ export function App({
   const [flash, setFlash] = useState<Flash | null>(null);
   const [durability, setDurability] = useState<Durability>('unknown');
   const askedDurability = useRef(false);
+  /** The control that opened the current dialog; focus returns there when it closes. */
+  const dialogOpener = useRef<HTMLElement | null>(null);
+  const rememberOpener = () => {
+    const el = document.activeElement;
+    dialogOpener.current = el instanceof HTMLElement && el !== document.body ? el : null;
+  };
 
   const refresh = () => {
     setData(store.snapshot());
@@ -180,6 +187,7 @@ export function App({
       const to = parseRoute(window.location.hash);
       if (activeRef.current?.view.status === 'in-progress' && to.name !== 'session') {
         window.history.pushState(null, '', routeHash({ name: 'session' }));
+        rememberOpener();
         setConfirmingEnd(true);
         return;
       }
@@ -205,9 +213,30 @@ export function App({
     };
   }, [inProgress]);
 
+  // A route that can't be shown (unknown mode or session, no session in progress) says so.
+  const found =
+    route.name === 'setup'
+      ? findMode(route.modeId) !== undefined
+      : route.name === 'session'
+        ? active !== null
+        : route.name === 'results'
+          ? data.sessions.some((s) => s.id === route.sessionId && s.status !== 'in-progress')
+          : true;
+  const title = found ? TITLES[route.name] : NOT_FOUND_TITLE;
   useEffect(() => {
-    document.title = TITLES[route.name];
-  }, [route.name]);
+    document.title = title;
+  }, [title]);
+
+  // After in-app navigation, focus the new page's heading so screen readers announce it and
+  // the next Tab starts from the top of the page. Not on first load.
+  const firstRoute = useRef(true);
+  useEffect(() => {
+    if (firstRoute.current) {
+      firstRoute.current = false;
+      return;
+    }
+    document.querySelector<HTMLElement>('main h1')?.focus();
+  }, [route]);
 
   /** Writes an engine checkpoint: locked trials only, never the unlocked trial (decision 10). */
   const saveRecord = (record: SessionRecord): WriteResult => {
@@ -286,6 +315,7 @@ export function App({
       });
     },
     requestEnd: () => {
+      rememberOpener();
       setConfirmingEnd(true);
     },
     showResults: () => {
@@ -424,6 +454,7 @@ export function App({
               return result;
             }}
             onDelete={() => {
+              rememberOpener();
               setDialog({ kind: 'delete', id: record.id });
             }}
           />
@@ -443,6 +474,7 @@ export function App({
           hasData={history.length + extraCount > 0}
           onExport={runExport}
           onClearAll={() => {
+            rememberOpener();
             setDialog({ kind: 'clear-all' });
           }}
         />
@@ -456,7 +488,16 @@ export function App({
 
   return (
     <>
-      <a class="skip-link" href="#main">
+      {/* Focuses <main> without following the "#main" fragment, which the hash router would
+          read as a route (and, mid-session, as leaving the session). */}
+      <a
+        class="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById('main')?.focus();
+        }}
+      >
         Skip to content
       </a>
       <header class="site-header" inert={modal}>
@@ -506,6 +547,7 @@ export function App({
       </main>
       {confirmingEnd && inProgress && (
         <ConfirmDialog
+          returnFocusTo={dialogOpener.current}
           title="End this session?"
           confirmLabel="End session"
           cancelLabel="Keep going"
@@ -524,6 +566,7 @@ export function App({
       )}
       {dialog?.kind === 'delete' && deleting !== undefined && (
         <ConfirmDialog
+          returnFocusTo={dialogOpener.current}
           title="Delete this session?"
           confirmLabel="Delete session"
           cancelLabel="Keep it"
@@ -540,6 +583,7 @@ export function App({
       )}
       {dialog?.kind === 'clear-all' && (
         <ConfirmDialog
+          returnFocusTo={dialogOpener.current}
           title="Delete all history?"
           confirmLabel={
             history.length === 1
@@ -562,7 +606,7 @@ export function App({
 function NotFound({ navigate, message }: { navigate: (r: Route) => void; message: string }) {
   return (
     <>
-      <h1>Nothing here</h1>
+      <h1 tabIndex={-1}>Nothing here</h1>
       <p>{message}</p>
       <p>
         <Link to={HOME} navigate={navigate} class="button button--secondary">

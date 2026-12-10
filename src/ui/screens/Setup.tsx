@@ -69,7 +69,7 @@ export function Setup({
 
   return (
     <>
-      <h1>Set up a session</h1>
+      <h1 tabIndex={-1}>Set up a session</h1>
       <form
         class="setup"
         onSubmit={(e) => {

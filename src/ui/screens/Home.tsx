@@ -71,7 +71,12 @@ function FacePreview({ mode }: { mode: ModeDefinition }) {
 export function Home({ navigate, showInstallHelp = true }: Props) {
   return (
     <>
-      <h1 class="home-title">MindSightQuest</h1>
+      {/* <wbr>: at very large text sizes the name wraps between its two words. */}
+      <h1 class="home-title" tabIndex={-1}>
+        MindSight
+        <wbr />
+        Quest
+      </h1>
       <p class="lede">
         Solo perception practice. A target is hidden at random; you record your impression, lock it,
         and compare your matches with chance.

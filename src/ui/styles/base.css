@@ -18,6 +18,8 @@ body {
   font-family: var(--font-sans);
   font-size: 1.0625rem;
   line-height: 1.5;
+  /* At large text sizes a long word wraps instead of pushing the page sideways. */
+  overflow-wrap: break-word;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
 }
@@ -32,7 +34,7 @@ h3 {
 .page {
   max-width: 40rem;
   margin: 0 auto;
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-4) var(--gutter);
 }
 
 .lede {
@@ -44,17 +46,30 @@ h3 {
   outline-offset: 2px;
 }
 
+/* Reduced motion: no transitions or animations at all (nothing waits for transition events). */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }
 
-main:focus {
+/* Focus moved by the app (main, page and result headings) is not a keyboard focus ring. */
+main:focus,
+[tabindex='-1']:focus {
   outline: none;
+}
+
+/*
+ * Forced colors (Windows high contrast). The system palette replaces ours, so state that was
+ * shown with fills is restated with system colors: selected and pressed controls use
+ * Highlight, disabled controls GrayText with a dashed border, and focus a Highlight ring.
+ */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
 }

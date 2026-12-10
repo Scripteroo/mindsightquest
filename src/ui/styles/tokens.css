@@ -5,12 +5,16 @@
   --color-paper: #fffdf7;
   --color-forest: #1f3d2b;
   --color-forest-soft: #2f5a40;
-  --color-forest-muted: #4d6b58;
+  /* Muted text: ≥ 4.5:1 on every background token, chartreuse included (Phase 6). */
+  --color-forest-muted: #46634f;
   --color-chartreuse: #d9e59a;
   --color-chartreuse-soft: #eef3cf;
   --color-terracotta: #b85c38;
   --color-terracotta-deep: #9a4527;
+  /* Decorative dividers only: too light for a control's boundary. */
   --color-line: #d9d0b9;
+  /* Boundaries of controls (answer tiles, choices, chips, inputs): ≥ 3:1 on every background. */
+  --color-control-line: #6f8174;
 
   --color-bg: var(--color-ivory);
   --color-surface: var(--color-paper);
@@ -18,6 +22,7 @@
   --color-text-muted: var(--color-forest-muted);
   --color-accent: var(--color-chartreuse);
   --color-focus: var(--color-terracotta);
+  --color-control-border: var(--color-control-line);
 
   /* Type: system stacks only — no external font requests */
   --font-serif: 'Iowan Old Style', 'Charter', 'Palatino Linotype', Georgia, serif;
@@ -28,6 +33,9 @@
   --space-3: 1rem;
   --space-4: 1.5rem;
   --space-5: 2.5rem;
+
+  /* Page gutters follow the screen, not the text size, so 200% text keeps its line length. */
+  --gutter: 16px;
 
   --tap-min: 48px;
   --radius: 12px;

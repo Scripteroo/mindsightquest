@@ -209,3 +209,58 @@ test('capture the offline banner, voice note offline, install help, update notic
   copyFileSync('public/pwa-512x512.png', shot('18-icon-512'));
   copyFileSync('public/maskable-icon-512x512.png', shot('19-icon-maskable-512'));
 });
+
+test('capture 320 px Home and Session, 200% text Session and forced-colors Session', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Captured once, in Chromium');
+  await forceTargets(page, [0]);
+  await installSpeechFakes(page, { recognition: true });
+  const unfocus = () => page.locator('body').click({ position: { x: 1, y: 1 } });
+
+  // 320 px wide: the narrowest phones.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('./');
+  await expect(page.getByRole('heading', { level: 1, name: 'MindSightQuest' })).toBeVisible();
+  await page.screenshot({ path: shot('20-home-320'), fullPage: true });
+  await startSession(page, { mode: 'Colors', level: 'Level 3', protocol: 'Practice' });
+  await answer(page, 'Magenta');
+  await page.getByRole('button', { name: 'Confidence 4' }).click();
+  await unfocus();
+  await page.screenshot({ path: shot('21-session-320'), fullPage: true, animations: 'disabled' });
+
+  // 200% text at 375 px (root font size doubled, as a browser text-size setting does).
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  await unfocus();
+  await page.screenshot({
+    path: shot('22-session-200pct-text'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+
+  // Forced colors (Windows high contrast), on a fresh page with the emulation on from the
+  // start: a selected answer, a rating, Audio on and the keyboard focus ring on an answer.
+  // Headless Chromium's emulation is only an approximation of the real mode (decision 77).
+  const fc = await page.context().newPage();
+  await fc.setViewportSize({ width: 375, height: 812 });
+  await fc.emulateMedia({ forcedColors: 'active' });
+  await forceTargets(fc, [0]);
+  await installSpeechFakes(fc, { recognition: true });
+  await startSession(fc, { mode: 'Colors', level: 'Level 3', protocol: 'Practice' });
+  await answer(fc, 'Magenta');
+  await fc.getByRole('button', { name: 'Confidence 4' }).click();
+  await fc.getByRole('button', { name: 'Cyan', exact: true }).focus();
+  await fc.keyboard.press('Tab');
+  await fc.screenshot({
+    path: shot('23-session-forced-colors'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await fc.close();
+});

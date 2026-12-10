@@ -76,7 +76,7 @@ describe('offline banner', () => {
     expect(banner()).toBeInTheDocument();
     answer('Red');
     lock();
-    expect(screen.getByRole('heading', { name: 'Target: Red' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Target: Red\./ })).toBeInTheDocument();
   });
 });
 
@@ -93,7 +93,7 @@ describe('voice answering offline', () => {
     expect(toggle).toHaveAccessibleDescription(/Needs a connection/);
     answer('Blue');
     lock();
-    expect(screen.getByRole('heading', { name: 'Target: Blue' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Target: Blue\./ })).toBeInTheDocument();
   });
 
   it('the Setup voice option says it needs a connection offline, and not online', () => {

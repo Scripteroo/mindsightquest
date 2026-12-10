@@ -52,7 +52,9 @@ export async function startSession(
   await page.getByRole('radio', { name: new RegExp(`^${options.protocol}`) }).check();
   await page.getByRole('radio', { name: String(options.trials ?? 10), exact: true }).check();
   await page.getByRole('button', { name: 'Start session' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Trial 1 of/ })).toBeVisible();
+  // The app moves focus to the trial heading once the session renders; wait for that, so a
+  // test that moves focus itself (keyboard, dialogs) never races it.
+  await expect(page.getByRole('heading', { level: 1, name: /^Trial 1 of/ })).toBeFocused();
 }
 
 export async function answer(page: Page, label: string): Promise<void> {

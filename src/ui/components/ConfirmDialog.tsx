@@ -8,6 +8,12 @@ interface Props {
   readonly cancelLabel: string;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
+  /**
+   * Where focus goes back to when the dialog closes: the control that opened it. The caller
+   * records it when the dialog is requested, because making the page `inert` for the modal
+   * takes focus away from that control before this component mounts.
+   */
+  readonly returnFocusTo?: HTMLElement | null;
 }
 
 /** Escape cancels; Tab and Shift+Tab cycle within the dialog's buttons. */
@@ -44,6 +50,7 @@ export function ConfirmDialog({
   cancelLabel,
   onConfirm,
   onCancel,
+  returnFocusTo = null,
 }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -51,7 +58,7 @@ export function ConfirmDialog({
   cancelLatest.current = onCancel;
 
   useEffect(() => {
-    const previous = document.activeElement;
+    const previous = returnFocusTo ?? document.activeElement;
     cancelRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       handleKey(e, dialogRef.current, () => {
