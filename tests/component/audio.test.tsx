@@ -339,7 +339,7 @@ describe('without a voice or without support', () => {
     expect(screen.getByText(PROMPT_TEXT)).toBeVisible();
     answer('Circle');
     lock();
-    expect(screen.getByRole('heading', { name: 'Target: Circle' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: /^Target: Circle\./ })).toBeVisible();
 
     // Voices often load late; the controls catch up.
     speech.setVoices(true);
@@ -359,7 +359,7 @@ describe('without a voice or without support', () => {
     expect(screen.getByText(PROMPT_TEXT)).toBeVisible();
     answer('Star');
     lock();
-    expect(screen.getByRole('heading', { name: 'Target: Circle' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: /^Target: Circle\./ })).toBeVisible();
   });
 
   it('no SpeechRecognition: the voice option is hidden everywhere', () => {
@@ -451,7 +451,7 @@ describe('voice answering opt-in', () => {
     expect(screen.getByText(/Microphone access was blocked/)).toBeVisible();
     answer('Green');
     lock();
-    expect(screen.getByRole('heading', { name: 'Target: Red' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: /^Target: Red\./ })).toBeVisible();
   });
 });
 
@@ -475,7 +475,7 @@ describe('voice answering', () => {
     expect(heading()).toBe('Trial 1 of 10');
 
     rec.hear('lock');
-    expect(screen.getByRole('heading', { name: 'Target: Blue' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: /^Target: Blue\./ })).toBeVisible();
     expect(speech.spoken.at(-1)).toBe('Target: Blue. Match.');
   });
 
@@ -558,7 +558,7 @@ describe('voice answering', () => {
     const spoken = speech.spoken.length;
     rec.hear('blue');
     rec.hear('lock');
-    expect(screen.getByRole('heading', { name: 'Target: Red' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: /^Target: Red\./ })).toBeVisible();
     expect(speech.spoken.length).toBe(spoken);
   });
 
@@ -568,6 +568,6 @@ describe('voice answering', () => {
     answer('Orange');
     setConfidence(2);
     lock();
-    expect(screen.getByRole('heading', { name: 'Target: Red' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: /^Target: Red\./ })).toBeVisible();
   });
 });

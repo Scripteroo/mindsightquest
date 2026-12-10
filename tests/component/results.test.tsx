@@ -54,6 +54,13 @@ const show = (r: StoredSession) =>
   );
 const value = (id: string) => screen.getByTestId(id).textContent;
 
+/** A cell's text as shown on screen (without the words added for screen readers). */
+const shown = (cell: Element) => {
+  const copy = cell.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll('.visually-hidden')) hidden.remove();
+  return copy.textContent;
+};
+
 describe('Results', () => {
   it('shows raw counts, hit rate over answered trials, baseline and the Wilson interval', () => {
     // 7 matches, 13 non-matches, 5 passes → 7/20 answered.
@@ -132,12 +139,28 @@ describe('Results', () => {
     const rows = within(screen.getByRole('region', { name: 'Trial by trial' }))
       .getAllByRole('row')
       .slice(1)
-      .map((r) => [...r.querySelectorAll('th,td')].map((c) => c.textContent));
+      .map((r) => [...r.querySelectorAll('th,td')].map(shown));
     expect(rows).toEqual([
       ['1', 'Red', 'Red', '5', 'Match'],
       ['2', 'Yellow', 'Blue', '–', 'No match'],
       ['3', 'Blue', 'Pass', '2', 'Passed'],
     ]);
+    // Screen readers hear words, not symbols: "Trial", "Confidence" and "None".
+    const table = screen.getByRole('table', { name: 'Trial by trial' });
+    const headers = within(table).getAllByRole('columnheader');
+    expect(headers.map((h) => h.textContent)).toEqual([
+      '#Trial',
+      'Target',
+      'Answer',
+      'Conf.Confidence',
+      'Outcome',
+    ]);
+    for (const h of headers) {
+      for (const short of h.querySelectorAll('[aria-hidden="true"]')) {
+        expect(short.nextElementSibling).toHaveClass('visually-hidden');
+      }
+    }
+    expect(within(table).getByText('None')).toHaveClass('visually-hidden');
   });
 
   it('shows the confidence summary only with enough rated answers', () => {

@@ -14,10 +14,13 @@
 
 .skip-link {
   position: absolute;
-  left: var(--space-3);
+  left: var(--gutter);
   top: -100px;
   z-index: 10;
-  padding: var(--space-2) var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
   background: var(--color-forest);
   color: var(--color-ivory);
   border-radius: var(--radius-sm);
@@ -51,16 +54,20 @@
 .site-header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
   max-width: 40rem;
   margin: 0 auto;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--gutter);
   min-height: 3.25rem;
   border-bottom: 1px solid var(--color-line);
 }
 
 .site-header__brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
   font-family: var(--font-serif);
   font-weight: 700;
   font-size: 1.125rem;
@@ -171,6 +178,7 @@
   padding: 0;
   margin: var(--space-4) 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -193,6 +201,7 @@
 
 .mode-card__faces {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   min-height: 1.75rem;
   align-items: center;
@@ -307,7 +316,7 @@
 
 .choice-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
   gap: var(--space-2);
 }
 
@@ -325,7 +334,7 @@
   min-height: var(--tap-min);
   padding: var(--space-2) var(--space-3);
   background: var(--color-surface);
-  border: 2px solid var(--color-line);
+  border: 2px solid var(--color-control-border);
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -403,6 +412,7 @@
 
 .session-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
@@ -414,6 +424,7 @@
 }
 
 .session-meta {
+  flex: 1 1 12rem;
   margin: 0;
   color: var(--color-text-muted);
   font-size: 0.875rem;
@@ -481,14 +492,13 @@
   gap: var(--space-1);
   min-height: var(--tap-min);
   padding: 0 var(--space-3);
-  border: 2px solid var(--color-line);
+  border: 2px solid var(--color-control-border);
   border-radius: 999px;
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   font-size: 0.9375rem;
   font-weight: 600;
-  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -553,18 +563,19 @@
 
 .answer-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
   gap: var(--space-2);
   margin-bottom: var(--space-2);
 }
 
+/* Digits: two rows of five on a phone; fewer columns as the text grows. */
 .answer-grid--numeral {
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 3.25rem), 1fr));
 }
 
-/* Eight colors: two rows of four, so the whole form fits a small phone screen. */
+/* Eight colors: two rows of four on a phone, so the whole form fits a small screen. */
 .answer-grid--swatch.answer-grid--n8 {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 4.5rem), 1fr));
 }
 
 .answer-grid--n8 .answer {
@@ -583,7 +594,7 @@
   padding: var(--space-2);
   background: var(--color-surface);
   color: var(--color-text);
-  border: 2px solid var(--color-line);
+  border: 2px solid var(--color-control-border);
   border-radius: var(--radius);
   font: inherit;
   font-weight: 600;
@@ -621,7 +632,7 @@
 
 .confidence-row {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
@@ -629,7 +640,7 @@
   min-height: var(--tap-min);
   background: var(--color-surface);
   color: var(--color-text);
-  border: 2px solid var(--color-line);
+  border: 2px solid var(--color-control-border);
   border-radius: var(--radius-sm);
   font: inherit;
   font-weight: 700;
@@ -753,7 +764,7 @@
 
 .stat-list {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
   gap: var(--space-2) var(--space-3);
   margin: var(--space-3) 0 0;
 }
@@ -845,6 +856,14 @@
 .legend--baseline::before {
   width: 3px;
   background: var(--color-terracotta);
+}
+
+/* Large text: a table too wide for the screen scrolls inside this region, not the page. */
+.table-scroll {
+  /* Contains the absolutely positioned visually hidden header text, too. */
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .table {
@@ -993,7 +1012,7 @@
   width: 100%;
   min-height: 6rem;
   padding: var(--space-2) var(--space-3);
-  border: 2px solid var(--color-line);
+  border: 2px solid var(--color-control-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text);
@@ -1123,4 +1142,38 @@
 
 .voice-offline {
   font-weight: 600;
+}
+
+/* ---------- Forced colors (Windows high contrast) ---------- */
+
+@media (forced-colors: active) {
+  /* Selected answers, pressed toggles and ratings, checked choices: system highlight. */
+  .answer[aria-pressed='true'],
+  .chip[aria-pressed='true'],
+  .confidence__option[aria-pressed='true'],
+  .choice:has(input:checked) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+
+  .button:disabled,
+  .chip:disabled,
+  .confidence__option[aria-disabled='true'] {
+    color: GrayText;
+    border-color: GrayText;
+    border-style: dashed;
+    opacity: 1;
+  }
+
+  .choice:has(input:focus-visible) {
+    outline-color: Highlight;
+  }
+
+  /* Color swatches and the decorative scale keep their own colors. */
+  .face--swatch,
+  .scale {
+    forced-color-adjust: none;
+  }
 }

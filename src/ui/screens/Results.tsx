@@ -7,6 +7,8 @@ import { outcomeOf } from '../../session/engine';
 import type { SessionRecord } from '../../session/types';
 import type { Route } from '../app/routes';
 import { Link } from '../components/Link';
+import { ScrollRegion } from '../components/ScrollRegion';
+import { StatusMessage, type Flash } from '../components/StatusMessage';
 import { TargetFace } from '../components/TargetFace';
 import {
   baselineText,
@@ -22,7 +24,6 @@ import {
   targetById,
 } from '../format';
 import { writeFailure } from '../storage-text';
-import type { Flash } from './Progress';
 
 interface Props {
   /** An ended session (complete or incomplete); its targets may be shown. */
@@ -44,21 +45,18 @@ export function Results(props: Props) {
   const legacy = record.legacy !== undefined;
   return (
     <>
-      <h1>Results</h1>
+      <h1 tabIndex={-1}>Results</h1>
       <p class="meta">
         {sessionTitle(record)} · {protocolLabel(record.protocol)}
         <br />
         {dateTime(record.startedAt)}
       </p>
-      {props.flash !== null && (
-        <p
-          class={props.flash.tone === 'error' ? 'notice notice--error' : 'notice notice--ok'}
-          role="status"
-        >
-          {props.flash.text}
-        </p>
-      )}
-      <p class={props.storage.saved ? 'save-state' : 'notice notice--error'}>
+      <StatusMessage message={props.flash} />
+      {/* An unsaved block is an error worth interrupting for; "Saved" is read in turn. */}
+      <p
+        class={props.storage.saved ? 'save-state' : 'notice notice--error'}
+        role={props.storage.saved ? undefined : 'alert'}
+      >
         {props.storage.saved
           ? 'Saved on this device.'
           : `Not saved on this device. ${props.storage.reason}`}
@@ -165,14 +163,7 @@ function Notes({
             <button type="submit" class="button button--secondary" disabled={draft === notes}>
               Save notes
             </button>
-            {status !== null && (
-              <p
-                class={status.tone === 'error' ? 'notice notice--error' : 'notes__saved'}
-                role="status"
-              >
-                {status.text}
-              </p>
-            )}
+            <StatusMessage message={status} okClass="notes__saved" />
           </div>
         </form>
       ) : (
@@ -276,26 +267,28 @@ function ConfidenceSection({ record }: { record: SessionRecord }) {
     <section class="confidence-summary" aria-labelledby="confidence-heading">
       <h2 id="confidence-heading">Confidence and matches</h2>
       {summary.available ? (
-        <table class="table">
-          <thead>
-            <tr>
-              <th scope="col">Confidence</th>
-              <th scope="col">Answered</th>
-              <th scope="col">Matches</th>
-              <th scope="col">Hit rate</th>
-            </tr>
-          </thead>
-          <tbody>
-            {summary.buckets.map((b) => (
-              <tr key={b.rating}>
-                <th scope="row">{String(b.rating)}</th>
-                <td>{String(b.answered)}</td>
-                <td>{String(b.matches)}</td>
-                <td>{percent(b.hitRate)}</td>
+        <ScrollRegion labelledBy="confidence-heading">
+          <table class="table" aria-labelledby="confidence-heading">
+            <thead>
+              <tr>
+                <th scope="col">Confidence</th>
+                <th scope="col">Answered</th>
+                <th scope="col">Matches</th>
+                <th scope="col">Hit rate</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {summary.buckets.map((b) => (
+                <tr key={b.rating}>
+                  <th scope="row">{String(b.rating)}</th>
+                  <td>{String(b.answered)}</td>
+                  <td>{String(b.matches)}</td>
+                  <td>{percent(b.hitRate)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollRegion>
       ) : (
         <p class="hint">
           Shown once a block has at least 10 rated answers using two or more different ratings.
@@ -314,40 +307,62 @@ function TrialReview({ record }: { record: SessionRecord }) {
       {record.trials.length === 0 ? (
         <p class="hint">No trials were locked.</p>
       ) : (
-        <table class="table review">
-          <thead>
-            <tr>
-              <th scope="col">#</th>
-              <th scope="col">Target</th>
-              <th scope="col">Answer</th>
-              <th scope="col">Conf.</th>
-              <th scope="col">Outcome</th>
-            </tr>
-          </thead>
-          <tbody>
-            {record.trials.map((trial) => {
-              const target = targetById(record.pool, trial.targetId);
-              const outcome = outcomeOf(trial.choice, trial.targetId);
-              return (
-                <tr key={trial.index} class={`review__row review__row--${outcome}`}>
-                  <th scope="row">{String(trial.index + 1)}</th>
-                  <td>
-                    <span class="review__target">
-                      {target !== undefined && display !== 'numeral' && (
-                        <TargetFace target={target} display={display} size="sm" />
+        <ScrollRegion labelledBy="review-heading">
+          <table class="table review" aria-labelledby="review-heading">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <Abbrev short="#" full="Trial" />
+                </th>
+                <th scope="col">Target</th>
+                <th scope="col">Answer</th>
+                <th scope="col">
+                  <Abbrev short="Conf." full="Confidence" />
+                </th>
+                <th scope="col">Outcome</th>
+              </tr>
+            </thead>
+            <tbody>
+              {record.trials.map((trial) => {
+                const target = targetById(record.pool, trial.targetId);
+                const outcome = outcomeOf(trial.choice, trial.targetId);
+                return (
+                  <tr key={trial.index} class={`review__row review__row--${outcome}`}>
+                    <th scope="row">{String(trial.index + 1)}</th>
+                    <td>
+                      <span class="review__target">
+                        {target !== undefined && display !== 'numeral' && (
+                          <TargetFace target={target} display={display} size="sm" />
+                        )}
+                        {target?.label ?? trial.targetId}
+                      </span>
+                    </td>
+                    <td>{choiceLabel(trial.choice, record.pool)}</td>
+                    <td>
+                      {trial.confidence === null ? (
+                        <Abbrev short="–" full="None" />
+                      ) : (
+                        String(trial.confidence)
                       )}
-                      {target?.label ?? trial.targetId}
-                    </span>
-                  </td>
-                  <td>{choiceLabel(trial.choice, record.pool)}</td>
-                  <td>{trial.confidence === null ? '–' : String(trial.confidence)}</td>
-                  <td>{outcomeLabel(outcome)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    </td>
+                    <td>{outcomeLabel(outcome)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </ScrollRegion>
       )}
     </section>
+  );
+}
+
+/** Short text on screen, the full word for screen readers ("#" → "Trial"). */
+function Abbrev({ short, full }: { short: string; full: string }) {
+  return (
+    <>
+      <span aria-hidden="true">{short}</span>
+      <span class="visually-hidden">{full}</span>
+    </>
   );
 }

@@ -336,3 +336,117 @@ accepted ones. Supersede them with a new entry instead.
     `dist/` would disturb parallel tests. So the update test serves its own copy of the build
     on a separate origin and "deploys" a byte-different `sw.js` there
     (`e2e/support/static-server.ts`). PWA e2e runs in desktop Chromium only.
+
+## Phase 6 (2026-12-10)
+
+68. **How accessibility is checked** (`e2e/a11y.spec.ts`, `e2e/keyboard.spec.ts`,
+    `e2e/support/tour.ts`). One tour visits every screen and state: Home, Setup for each mode,
+    Practice and Blind sessions before and after lock, block end, Results (complete,
+    Incomplete, all passes, opened from Progress with notes saved), Progress (with history and
+    empty), the three dialogs, the not-found page, voice answering on and off, the offline
+    banner and the update notice. At each stop:
+    - **axe** (`@axe-core/playwright`, WCAG 2.0–2.2 A/AA plus best practice) must report no
+      serious or critical violations. Moderate and minor findings are attached to the test
+      report; after this phase there are none.
+    - **320 px wide:** no sideways scrolling, every tap target at least 44 × 44 CSS px (a
+      wrapped input is measured by its label), no clipped or overlapping text.
+    - **200% text at 375 px:** no sideways scrolling and no clipped or overlapping text, and
+      "Lock answer" can be scrolled to and is not covered. 200% text is emulated by doubling
+      the root font size, which is what browser text-size settings do to `rem` sizes.
+      Whole-page zoom is not emulated.
+
+    axe runs in all four Playwright projects. The layout checks run in the two desktop
+    projects at explicit sizes, because the mobile projects would repeat the same engines.
+    Offline and update states run in desktop Chromium only, as in decision 67. Forced colors
+    can be emulated only in Chromium. Keyboard tests press Option+Tab in WebKit, because
+    Safari's default Tab skips links.
+
+69. **Contrast.** `tests/unit/ui/contrast.test.ts` reads `tokens.css` and checks WCAG AA for
+    every token in its role: text 4.5:1 on every background token, button text on its fill,
+    and boundaries (focus ring, control borders, selected borders) 3:1 on every background.
+    Every color token must have a role, so a new token can't skip the check. Two fixes:
+    - `--color-forest-muted` (muted text) is darker, #4d6b58 → #46634f. On chartreuse it
+      measured 4.39:1 and now measures 4.95:1.
+    - Control boundaries (answer tiles, choices, chips, confidence buttons, the notes field)
+      used `--color-line`, 1.3–1.5:1. They now use a new `--color-control-line` #6f8174,
+      at least 3.08:1. `--color-line` stays for decorative dividers only.
+
+    The swatch colors (decision 30) are not checked, because every swatch has its name
+    next to it.
+
+70. **Reflow at large text sizes.**
+    - Page gutters are 16 px, not `rem`, so 200% text keeps a usable line length.
+    - Answer grids use `auto-fill` with `rem` minimums, so the column count follows the
+      text size. Eight colors: 4 columns at 375 px, 3 at 320 px, 2 at 200% text. Digits:
+      5 / 4 / 2.
+    - The header and the session bar wrap. Long words break (`overflow-wrap`), and the Home
+      title breaks between "MindSight" and "Quest" (`<wbr>`).
+    - Decision 38 still holds at normal text size: "Lock answer" is on screen without
+      scrolling at 375 × 812 for Colors Level 3 and Numbers. At 320 px or with large text,
+      Lock is reached by scrolling.
+    - A results table too wide for the screen scrolls sideways in its own box
+      (`ScrollRegion`), not the page. Only while it overflows is that box a focusable group
+      named after the table, so keyboard users can scroll it; at normal sizes it adds no
+      Tab stop.
+71. **Decision 27 reviewed: focus still moves; the focused heading now carries the whole
+    result.** Moving focus gives one announcement per step, and adding a live region as well
+    would make screen readers say it twice. But the focused heading used to hold only part of
+    the result ("Target: Red"), and the outcome came only if the user read on. After lock,
+    the heading's accessible name now includes visually hidden text that repeats only what is
+    shown below it:
+    - Practice: "Target: Red. Your answer: Blue. No match."
+    - Blind: "Answer locked. Your answer: Star." and "Block complete. Your answer: Pass."
+
+    Nothing target-related is added before lock in Practice or before the block ends in
+    Blind; the pre-lock concealment suites are unchanged and pass. Other state changes:
+    - Selecting is announced by `aria-pressed` on the focused toggle. Lock is described by
+      the hint below it ("Choose an answer or Pass…" / "Selected: Blue…").
+    - Live regions are now always rendered before their text changes. The voice status
+      used to be removed exactly when an error turned voice off, so the error was never read.
+    - Notes saved / not saved, export and delete messages use `StatusMessage`, which shows
+      its text one render after the region exists. This covers a delete that opens Progress
+      with "Session deleted.".
+    - The offline banner's region is no longer `display: none` while empty.
+    - A finished block that wasn't saved is a `role="alert"`. "Saved on this device." is
+      plain text right after the Results heading.
+
+72. **Focus on navigation; skip link; dialogs.**
+    - In-app navigation (links, Back/forward, hash changes) focuses the new page's `h1`
+      (`tabindex="-1"`, no focus ring). This does not happen on first load.
+    - The skip link used to follow `#main`, which the hash router read as a route to Home.
+      In the middle of a session that opened the End-session dialog. It now focuses `<main>`
+      without changing the URL.
+    - Opening a dialog makes the page `inert`, which took focus from the opening button
+      before the dialog could record it, so Escape returned focus to `<body>`. The app now
+      records the opener when the dialog is requested, and focus returns there.
+73. **Page titles.** A route that can't be shown (unknown mode or session, or `#/session`
+    with no session) is titled "Nothing here — MindSightQuest". The session title stays
+    "Session — MindSightQuest" and never includes a trial number or a target.
+74. **Tables.** Both results tables are named by their section headings. Screen readers hear
+    "Trial", "Confidence" and "None" where the screen shows "#", "Conf." and "–".
+75. **Motion and forced colors.**
+    - With `prefers-reduced-motion`, transitions and animations are `none`; previously they
+      were set to 0.01 ms.
+    - In forced colors, the system palette removes the fills that showed state, so state is
+      restated with system colors:
+      - selected answers, pressed toggles and ratings, and checked choices use `Highlight`;
+      - disabled controls use `GrayText` with a dashed border;
+      - the focus ring is `Highlight`.
+    - Color swatches and the results scale keep their own colors
+      (`forced-color-adjust: none`).
+    - The check mark and the On/Off text were already there and still work.
+76. **Tap targets.** The header brand link and the skip link are now at least 48 px tall.
+    The app has no inline text links.
+77. **Test support.**
+    - New dev dependency `@axe-core/playwright` 4.14.1, pinned. It uses axe-core 4.14.1,
+      the same version eslint-plugin-jsx-a11y resolves.
+    - The e2e `startSession` helper now waits until the trial heading has focus, so a test
+      that moves focus itself can't race the app.
+    - Forced colors are checked through computed styles: selected, pressed, disabled and
+      focused controls must differ from their plain state. Headless Chromium's emulation
+      switches the media query and the computed colors, but its screenshots repaint only
+      part of the page (the page background stays ivory). The forced-colors screenshot is
+      therefore an approximation, not a picture of Windows High Contrast.
+    - Verification was automated only. No session was run with a real screen reader
+      (VoiceOver, TalkBack, NVDA, JAWS), with Windows High Contrast, or with real browser
+      text-size settings on a device.
