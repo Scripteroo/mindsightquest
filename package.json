@@ -23,7 +23,7 @@
     "check": "npm run lint && npm run typecheck && npm run test && npm run build && npm run test:e2e"
   },
   "dependencies": {
-    "preact": "11.2.0",
+    "preact": "11.3.0",
     "workbox-window": "7.4.1"
   },
   "devDependencies": {
