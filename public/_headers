@@ -1,0 +1,25 @@
+# Response headers for Cloudflare Workers static assets (see README, Deploy).
+# Vite copies this file into dist/; Cloudflare applies it and does not serve it.
+# Checked by e2e/deploy.spec.ts, which also runs the app under these headers.
+
+# Revalidated on every load, so a new deployment (and its service worker) is found.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+
+# Content-hashed file names: a changed file gets a new URL.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The app loads only its own files: no inline scripts or styles, eval, CDNs, fonts or network
+# services. Microphone is for voice answering (speech recognition) on this origin only.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), geolocation=(), microphone=(self)
+  Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
